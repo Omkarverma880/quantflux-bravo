@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>quantflux-bravo · OI X-Ray</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{
+  --surface-0:#0a0e17; --surface-1:#111827; --surface-2:#1a2234; --surface-3:#232f43; --surface-4:#2d3a52;
+  --ink:#f3f7ff; --soft:#aab6d0; --mute:#7a8099;
+  --line:rgba(140,165,220,.14); --line-strong:rgba(140,165,220,.26);
+  --hue:#a78bfa; --cyan:#22d3ee; --blue:#3b82f6;
+  --bull:#34e3a0; --bear:#ff6470; --neutral:#f0c969;
+  --card:linear-gradient(180deg,rgba(10,16,38,.65),rgba(3,5,15,.65));
+  --panel:linear-gradient(180deg,rgba(6,10,26,.9),rgba(3,5,15,.9));
+  --side-w:272px;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:
+  radial-gradient(70% 55% at 85% 90%,rgba(14,90,120,.18),transparent 70%),
+  radial-gradient(60% 50% at 10% 5%,rgba(37,70,180,.18),transparent 70%),
+  var(--surface-0);
+  color:var(--ink);font:14.5px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark;overflow:hidden}
+a{color:#6aa6ff;text-decoration:none}
+button{font-family:inherit}
+
+/* ─── Shell ─────────────────────────────────────────────── */
+.shell{display:grid;grid-template-columns:var(--side-w) 1fr;height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+main{overflow-y:auto;padding:28px clamp(20px,3vw,40px) 48px}
+
+/* ─── Sidebar (painted by sidebar.js) ───────────────────── */
+.brand-row{display:flex;align-items:center;gap:10px;padding:20px 22px 22px;border-bottom:1px solid var(--line)}
+.brand-dot{width:30px;height:30px;border-radius:9px;background:conic-gradient(from 60deg,#1d4ed8,#22d3ee,#7c3aed,#1d4ed8);position:relative;flex:none}
+.brand-dot::after{content:"";position:absolute;inset:4px;border-radius:6px;background:var(--surface-0)}
+.brand-text{font-weight:800;font-size:17px;letter-spacing:-.02em;background:linear-gradient(90deg,#6aa6ff,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+.sec-label{color:var(--mute);font-size:10.5px;letter-spacing:.2em;font-weight:700;padding:14px 12px 6px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:var(--soft);font-weight:500;line-height:1;cursor:pointer;transition:background .15s,color .15s}
+.nav-item:hover{color:var(--ink);background:rgba(140,165,220,.06)}
+.nav-item.active{background:linear-gradient(90deg,rgba(29,78,216,.18),rgba(34,211,238,.1));color:var(--ink);box-shadow:inset 0 0 0 1px rgba(34,211,238,.2)}
+.nav-item .ic{width:18px;height:18px;flex:none;opacity:.85}
+.nav-item .chev{margin-left:auto;color:var(--mute);font-size:12px;width:14px;height:14px}
+.nav-item.disabled{opacity:.55;cursor:default}
+.nav-item.disabled:hover{background:transparent;color:var(--soft)}
+.nav-sub-wrap{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px 36px;border-left:1px solid var(--line);padding-left:10px}
+.nav-sub{padding:7px 10px;border-radius:10px;color:var(--mute);font-size:13px;line-height:1}
+.nav-sub:hover{color:var(--ink);background:rgba(140,165,220,.06)}
+.nav-sub.active{color:var(--ink);background:linear-gradient(90deg,rgba(29,78,216,.14),transparent)}
+.dock{border-top:1px solid var(--line);padding:12px}
+.zerodha-pill{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:rgba(3,5,15,.5);border:1px solid var(--line);font-size:12.5px;margin-bottom:10px}
+.zerodha-pill .d{width:8px;height:8px;border-radius:50%;flex:none}
+.zerodha-pill.on .d{background:var(--bull);box-shadow:0 0 10px var(--bull)}
+.zerodha-pill.off .d{background:var(--neutral);box-shadow:0 0 10px var(--neutral)}
+.zerodha-pill .lbl{font-weight:700;letter-spacing:.14em;font-size:10.5px;color:var(--mute);flex:none}
+.zerodha-pill .nm{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.zerodha-pill .zact{display:flex;gap:4px;flex:none}
+.zerodha-pill .zact .mini{width:26px;height:26px;border-radius:8px;background:transparent;color:var(--mute);border:1px solid transparent;cursor:pointer;display:grid;place-items:center;transition:color .15s,background .15s,border-color .15s}
+.zerodha-pill .zact .mini:hover{color:var(--ink);background:rgba(140,165,220,.1);border-color:var(--line)}
+.zerodha-pill .zact .mini.danger:hover{color:var(--bear);border-color:rgba(255,100,112,.3)}
+.user-card{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(3,5,15,.5);border:1px solid var(--line)}
+.ava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#22d3ee);display:grid;place-items:center;font-weight:800;color:#fff;font-size:13px;flex:none}
+.user-meta{flex:1;min-width:0;line-height:1.25}
+.user-meta .nm{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-meta .em{font-size:11.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{width:32px;height:32px;border-radius:10px;background:transparent;color:var(--soft);border:1px solid var(--line);cursor:pointer;display:grid;place-items:center;transition:color .15s,border-color .15s}
+.icon-btn:hover{color:var(--bear);border-color:rgba(255,100,112,.4)}
+
+/* ─── Page head ─────────────────────────────────────────── */
+.page-head{margin-bottom:22px;display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.page-head h1{margin:0 0 4px;font-size:clamp(24px,2.6vw,30px);font-weight:800;letter-spacing:-.02em}
+.page-head .sub{margin:0;color:var(--soft);font-size:13px}
+.page-head .meta{font-size:12px;color:var(--mute);display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(3,5,15,.5)}
+.page-head .meta .d{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.page-head .meta.on .d{background:var(--bull);box-shadow:0 0 10px var(--bull)}
+.page-head .meta.stale .d{background:var(--neutral);box-shadow:0 0 10px var(--neutral)}
+
+/* ─── 3-index card row ──────────────────────────────────── */
+.idx-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:22px}
+.idx-card{position:relative;text-align:left;border:1px solid var(--line-strong);border-radius:18px;background:var(--card);padding:18px 20px;cursor:pointer;color:var(--ink);overflow:hidden;transition:transform .12s,border-color .2s,box-shadow .2s}
+.idx-card:hover{transform:translateY(-2px);border-color:var(--hue)}
+.idx-card.sel{box-shadow:0 0 0 2px var(--cyan),0 20px 50px -30px rgba(34,211,238,.4);border-color:var(--cyan)}
+.idx-card.bull{background:radial-gradient(130% 100% at 50% -20%,rgba(52,227,160,.22),transparent 55%),linear-gradient(180deg,rgba(10,30,20,.65),rgba(3,10,8,.65))}
+.idx-card.bear{background:radial-gradient(130% 100% at 50% -20%,rgba(255,100,112,.22),transparent 55%),linear-gradient(180deg,rgba(30,10,13,.65),rgba(12,4,6,.65))}
+.idx-card.neutral{background:radial-gradient(130% 100% at 50% -20%,rgba(240,201,105,.14),transparent 55%),linear-gradient(180deg,rgba(26,22,10,.65),rgba(10,8,4,.65))}
+.idx-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.idx-top .n{font-weight:800;letter-spacing:.06em;font-size:14px}
+.idx-top .chg{font-weight:700;font-variant-numeric:tabular-nums;font-size:13px}
+.idx-top .chg.up{color:var(--bull)} .idx-top .chg.down{color:var(--bear)}
+.idx-spot{font-size:26px;font-weight:800;letter-spacing:-.025em;font-variant-numeric:tabular-nums;line-height:1}
+.idx-score{display:flex;align-items:baseline;gap:10px;margin-top:14px}
+.idx-score .k{font-size:10.5px;letter-spacing:.14em;color:var(--mute);font-weight:700;text-transform:uppercase}
+.idx-score .v{font-size:28px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.idx-score.bull .v{color:var(--bull)} .idx-score.bear .v{color:var(--bear)} .idx-score.neutral .v{color:var(--neutral)}
+.idx-label{display:inline-block;padding:3px 10px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-top:4px;background:rgba(140,165,220,.12);color:var(--soft);border:1px solid var(--line-strong)}
+.idx-label.bull{background:rgba(52,227,160,.14);color:var(--bull);border-color:rgba(52,227,160,.3)}
+.idx-label.bear{background:rgba(255,100,112,.14);color:var(--bear);border-color:rgba(255,100,112,.3)}
+.idx-label.neutral{background:rgba(240,201,105,.14);color:var(--neutral);border-color:rgba(240,201,105,.3)}
+.idx-meta{margin-top:12px;color:var(--mute);font-size:12px;display:flex;gap:12px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.idx-meta b{color:var(--soft);font-weight:600}
+
+/* ─── Tab bar + panes ───────────────────────────────────── */
+.tabbar{display:flex;gap:4px;padding:4px;border-radius:14px;background:rgba(3,5,15,.55);border:1px solid var(--line);margin-bottom:18px;overflow-x:auto}
+.tabbar .tab{min-height:38px;padding:0 16px;border:0;border-radius:10px;background:transparent;color:var(--soft);font:600 13.5px Inter,system-ui,sans-serif;cursor:pointer;letter-spacing:.02em;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.tabbar .tab:hover{color:var(--ink)}
+.tabbar .tab.active{background:linear-gradient(90deg,#1d4ed8,#22d3ee);color:#fff;box-shadow:0 6px 20px -8px rgba(34,211,238,.6)}
+.tabbar .tab .ic{width:14px;height:14px}
+
+.pane{display:none}
+.pane.active{display:block}
+
+.card{border:1px solid var(--line-strong);border-radius:18px;background:var(--card);padding:22px 24px;box-shadow:0 30px 60px -40px rgba(0,0,0,.6);margin-bottom:18px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.card-head h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.card-head .meta{font-size:12px;color:var(--mute)}
+
+/* Score Bias pane */
+.score-hero{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:10px}
+.score-big{font-size:clamp(44px,6vw,72px);font-weight:800;letter-spacing:-.04em;line-height:.95;font-variant-numeric:tabular-nums}
+.score-big.bull{color:var(--bull)} .score-big.bear{color:var(--bear)} .score-big.neutral{color:var(--neutral)}
+.score-label{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;font-weight:700;letter-spacing:.08em;font-size:12px;text-transform:uppercase}
+.score-label.bull{background:rgba(52,227,160,.12);color:var(--bull);border:1px solid rgba(52,227,160,.3)}
+.score-label.bear{background:rgba(255,100,112,.12);color:var(--bear);border:1px solid rgba(255,100,112,.3)}
+.score-label.neutral{background:rgba(240,201,105,.12);color:var(--neutral);border:1px solid rgba(240,201,105,.3)}
+.bias-band{height:12px;border-radius:999px;overflow:hidden;position:relative;background:var(--surface-2);margin-top:14px}
+.bias-band .fill{position:absolute;top:0;bottom:0;left:0;background:linear-gradient(90deg,var(--bull),var(--neutral),var(--bear));transition:width .5s ease}
+.bias-band .needle{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--ink);box-shadow:0 0 10px rgba(255,255,255,.6);transition:left .5s ease;border-radius:3px}
+.bias-legend{display:flex;justify-content:space-between;color:var(--mute);font-size:11px;margin-top:6px;letter-spacing:.14em;font-weight:700;text-transform:uppercase}
+.kv-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 20px;margin-top:22px}
+.kv-list .kv{display:flex;flex-direction:column;gap:2px;min-width:0}
+.kv-list .k{color:var(--mute);font-size:11px;letter-spacing:.12em;font-weight:700;text-transform:uppercase}
+.kv-list .v{color:var(--ink);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Auto Trade pane */
+.at-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media (max-width:900px){.at-grid{grid-template-columns:1fr}}
+.at-tile{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:rgba(3,5,15,.4)}
+.at-tile .k{color:var(--mute);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;margin-bottom:6px}
+.at-tile .v{font-weight:800;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.at-tile.ok .v{color:var(--bull)} .at-tile.warn .v{color:var(--neutral)} .at-tile.bad .v{color:var(--bear)}
+.at-sub{color:var(--mute);font-size:12px;margin-top:4px}
+.engine-note{margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(240,201,105,.07);border:1px solid rgba(240,201,105,.26);color:#ffe6a3;font-size:12.5px}
+
+/* Stub pane */
+.stub{text-align:center;padding:40px 20px;border:1px dashed var(--line);border-radius:14px;color:var(--mute)}
+.stub b{color:var(--soft);display:block;margin-bottom:4px;font-weight:600;font-size:15px}
+
+/* Toast + utilities */
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,24px);background:rgba(8,14,34,.95);border:1px solid var(--line-strong);color:var(--ink);padding:12px 20px;border-radius:999px;font-size:13.5px;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.sk{display:inline-block;height:1em;min-width:3em;background:linear-gradient(90deg,rgba(140,165,220,.14),rgba(140,165,220,.28),rgba(140,165,220,.14));background-size:200% 100%;border-radius:4px;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* Gate for unsigned visitors */
+.gate-wrap{display:grid;place-items:center;height:100vh;padding:24px}
+.gate-card{max-width:460px;width:100%;text-align:center;padding:40px 32px;border:1px solid var(--line-strong);border-radius:20px;background:var(--card)}
+.gate-card h2{margin:0 0 8px;font-size:22px;font-weight:700;color:var(--hue)}
+.gate-card p{margin:0 auto 22px;color:var(--soft);max-width:340px}
+.btn{min-height:40px;padding:0 18px;border-radius:12px;border:0;font:600 13.5px Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:8px;color:#fff;background:linear-gradient(90deg,#1d4ed8,#0891b2);text-decoration:none}
+
+@media (max-width:860px){.shell{grid-template-columns:1fr}aside{display:none}main{padding:20px 14px}}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<div class="gate-wrap hidden" id="gateWrap">
+  <div class="gate-card">
+    <h2>Please sign in</h2>
+    <p>OI X-Ray is per-user. Sign in or register on the landing page.</p>
+    <a class="btn" href="/">Go to landing →</a>
+  </div>
+</div>
+
+<div class="shell hidden" id="shell">
+  <aside id="sideMount"></aside>
+
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>OI Lab</h1>
+        <p class="sub">Open-interest X-ray · live bias snapshot per index · drill into Score Bias and strategy desks.</p>
+      </div>
+      <span class="meta" id="liveBadge"><span class="d"></span><span id="liveLabel">Upstream: idle</span></span>
+    </div>
+
+    <!-- Three index scorecards -->
+    <div class="idx-row" id="idxRow">
+      <!-- populated by JS -->
+    </div>
+
+    <!-- Tab bar -->
+    <nav class="tabbar" role="tablist" id="tabbar">
+      <button class="tab active" data-pane="bias" role="tab" aria-selected="true">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/></svg>
+        Score Bias
+      </button>
+      <button class="tab" data-pane="auto" role="tab" aria-selected="false">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        Auto Trade
+      </button>
+      <button class="tab" data-pane="scalper" role="tab" aria-selected="false">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        Scalper
+      </button>
+      <button class="tab" data-pane="orb" role="tab" aria-selected="false">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><polyline points="7 14 11 10 15 13 21 6"/></svg>
+        Gap + Score + ORB
+      </button>
+    </nav>
+
+    <!-- ── Pane: Score Bias ─────────────────────────────── -->
+    <section class="pane active" data-pane="bias">
+      <div class="card">
+        <div class="card-head">
+          <h2>OI Bias — <span id="scIndex">NIFTY</span></h2>
+          <span class="meta" id="scTime">—</span>
+        </div>
+        <div class="score-hero">
+          <div class="score-big neutral" id="scHero"><span class="sk" style="min-width:3em"></span></div>
+          <span class="score-label neutral" id="scPill">—</span>
+        </div>
+        <div class="bias-band" title="Bearish ← Neutral → Bullish">
+          <div class="fill" id="scFill" style="width:50%"></div>
+          <div class="needle" id="scNeedle" style="left:calc(50% - 1.5px)"></div>
+        </div>
+        <div class="bias-legend"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
+        <div class="kv-list">
+          <div class="kv"><span class="k">Spot</span><span class="v" id="scSpot">—</span></div>
+          <div class="kv"><span class="k">PCR OI</span><span class="v" id="scPcr">—</span></div>
+          <div class="kv"><span class="k">Max Pain</span><span class="v" id="scMp">—</span></div>
+          <div class="kv"><span class="k">ATM Straddle</span><span class="v" id="scStr">—</span></div>
+          <div class="kv"><span class="k">ATM IV</span><span class="v" id="scIv">—</span></div>
+          <div class="kv"><span class="k">Expiry</span><span class="v" id="scExp">—</span></div>
+          <div class="kv"><span class="k">DTE</span><span class="v" id="scDte">—</span></div>
+          <div class="kv"><span class="k">Upstream</span><span class="v" id="scLive">—</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Pane: Auto Trade ─────────────────────────────── -->
+    <section class="pane" data-pane="auto">
+      <div class="card">
+        <div class="card-head">
+          <h2><span id="atIndex">NIFTY</span> — Auto Trade</h2>
+          <span class="meta" id="atTickerMeta">—</span>
+        </div>
+        <div class="at-grid">
+          <div class="at-tile" id="atState"><div class="k">Engine state</div><div class="v">—</div><div class="at-sub" id="atStateSub">—</div></div>
+          <div class="at-tile" id="atLastStatus"><div class="k">Last status</div><div class="v">—</div><div class="at-sub">from last tick</div></div>
+          <div class="at-tile" id="atOpen"><div class="k">Open positions</div><div class="v">0</div><div class="at-sub" id="atPnl">PnL today: ₹0.00</div></div>
+        </div>
+        <div class="at-grid" style="margin-top:12px">
+          <div class="at-tile"><div class="k">Last score</div><div class="v" id="atScore">—</div><div class="at-sub" id="atScoreMeta">—</div></div>
+          <div class="at-tile"><div class="k">Live gate</div><div class="v" id="atLive">—</div><div class="at-sub" id="atLiveWhy">—</div></div>
+          <div class="at-tile"><div class="k">Watchlist</div><div class="v" id="atWl">0</div><div class="at-sub">symbols opted in</div></div>
+        </div>
+        <div class="engine-note" id="atNote">
+          Auto Trade's engine is a single-instance port of QuantFlux's equity_autotrade — it ticks every 30 s against whichever index is set in its config (<code>NIFTY</code> by default). The per-index desks you see in QuantFlux's OI Lab are a later phase; this card shows the live engine state in-process.
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Pane: Scalper ─────────────────────────────────── -->
+    <section class="pane" data-pane="scalper">
+      <div class="card">
+        <div class="card-head"><h2><span id="scalpIndex">NIFTY</span> — Scalper</h2><span class="meta">stub</span></div>
+        <div class="stub">
+          <b>Scalper engine isn't ported yet.</b>
+          Reference: <code>../quantflux/research/scalper/engine.py</code>. Target: <code>app/engines/scalper.py</code>. Same upstream signal, short-horizon intraday on Account B. Scheduled for Phase C.4.
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Pane: ORB ─────────────────────────────────────── -->
+    <section class="pane" data-pane="orb">
+      <div class="card">
+        <div class="card-head"><h2><span id="orbIndex">NIFTY</span> — Gap + Score + ORB</h2><span class="meta">stub</span></div>
+        <div class="stub">
+          <b>ORB engine isn't ported yet.</b>
+          Reference: <code>../quantflux/research/gap_score_orb/engine.py</code>. Target: <code>app/engines/orb.py</code>. Reads the 09:19 bias for direction, waits for the 5-min OR break, holds to 15:15 EOD. Scheduled for Phase C.5.
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/static/js/sidebar.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  window.QBToast = (msg, kind) => { const t=$('toast'); t.className='toast show '+(kind||''); t.textContent=msg; setTimeout(()=>t.classList.remove('show'),2200); };
+
+  const INDICES = ['NIFTY','SENSEX','BANKNIFTY'];
+  const DISPLAY = {NIFTY:'NIFTY 50', SENSEX:'SENSEX', BANKNIFTY:'BANK NIFTY'};
+  let CURRENT_INDEX = 'NIFTY';
+  let LATEST = {};  // {NIFTY: snap, SENSEX: snap, BANKNIFTY: snap}
+
+  const api = async (m, p) => { const r = await fetch(p, {method:m, credentials:'same-origin'}); let d=null; try{d=await r.json();}catch(e){} return {ok:r.ok, status:r.status, data:d}; };
+  const fmt = {
+    n: v => (v == null) ? '—' : Number(v).toLocaleString('en-IN', {maximumFractionDigits:2}),
+    pct: v => (v == null) ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%',
+    score: v => (v == null) ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(1),
+  };
+  const bias = (score, label) => {
+    const lab = (label || '').toLowerCase();
+    if (lab.includes('bull') || Number(score) >= 25) return 'bull';
+    if (lab.includes('bear') || Number(score) <= -25) return 'bear';
+    return 'neutral';
+  };
+
+  async function boot(){
+    const me = await api('GET', '/api/user/me');
+    if (!me.ok || !me.data.signed_in){ $('gateWrap').classList.remove('hidden'); return; }
+    $('shell').classList.remove('hidden');
+    await window.QBSidebar.mount('oi-xray');
+    renderEmptyCards();
+    wireTabs();
+    await refreshAll();
+    setInterval(refreshAll, 30_000);
+  }
+
+  function renderEmptyCards(){
+    const row = $('idxRow');
+    row.innerHTML = INDICES.map(ix => `
+      <button class="idx-card" data-ix="${ix}" aria-pressed="${ix===CURRENT_INDEX}">
+        <div class="idx-top"><span class="n">${DISPLAY[ix]}</span><span class="chg">—</span></div>
+        <div class="idx-spot">—</div>
+        <div class="idx-score"><span class="k">OI SCORE</span><span class="v">—</span></div>
+        <div><span class="idx-label">—</span></div>
+        <div class="idx-meta"><span>—</span></div>
+      </button>
+    `).join('');
+    row.querySelectorAll('.idx-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        CURRENT_INDEX = btn.dataset.ix;
+        paintCardSelection();
+        renderActivePane();
+      });
+    });
+    paintCardSelection();
+  }
+
+  function paintCardSelection(){
+    document.querySelectorAll('.idx-card').forEach(c => {
+      const on = c.dataset.ix === CURRENT_INDEX;
+      c.classList.toggle('sel', on);
+      c.setAttribute('aria-pressed', on);
+    });
+  }
+
+  function wireTabs(){
+    document.querySelectorAll('#tabbar .tab').forEach(t => {
+      t.addEventListener('click', () => {
+        const pane = t.dataset.pane;
+        document.querySelectorAll('#tabbar .tab').forEach(x => { const on = x.dataset.pane === pane; x.classList.toggle('active', on); x.setAttribute('aria-selected', on); });
+        document.querySelectorAll('.pane').forEach(x => x.classList.toggle('active', x.dataset.pane === pane));
+        renderActivePane();
+      });
+    });
+  }
+
+  async function refreshAll(){
+    // Fan out all three index fetches in parallel; "light" upstream call —
+    // /oi/score/latest returns just the current snapshot (one row).
+    const results = await Promise.all(INDICES.map(ix =>
+      api('GET', '/api/score/latest?index=' + ix).then(r => [ix, r.data]).catch(() => [ix, null])
+    ));
+    let anyLive = false, anyStale = false;
+    results.forEach(([ix, d]) => {
+      if (!d) return;
+      LATEST[ix] = d;
+      if (d.is_live) anyLive = true; else if (d.available) anyStale = true;
+    });
+    paintCards();
+    setLive(anyLive, anyLive ? 'Live' : (anyStale ? 'Last recorded' : 'No data'));
+    renderActivePane();
+  }
+
+  function setLive(on, label){
+    const b = $('liveBadge');
+    b.classList.toggle('on', on); b.classList.toggle('stale', !on);
+    $('liveLabel').textContent = 'Upstream: ' + label;
+  }
+
+  function paintCards(){
+    INDICES.forEach(ix => {
+      const d = LATEST[ix]; if (!d) return;
+      const card = document.querySelector('.idx-card[data-ix="'+ix+'"]');
+      const cls = bias(d.score, d.label);
+      card.classList.remove('bull','bear','neutral');
+      if (d.available) card.classList.add(cls);
+      card.querySelector('.idx-top .chg').textContent = fmt.pct(d.spot_change_pct);
+      card.querySelector('.idx-top .chg').className = 'chg ' + (d.spot_change_pct == null ? '' : (d.spot_change_pct >= 0 ? 'up' : 'down'));
+      card.querySelector('.idx-spot').textContent = fmt.n(d.spot);
+      const scoreEl = card.querySelector('.idx-score');
+      scoreEl.className = 'idx-score ' + cls;
+      scoreEl.querySelector('.v').textContent = fmt.score(d.score);
+      const lab = card.querySelector('.idx-label');
+      lab.className = 'idx-label ' + cls; lab.textContent = d.label || cls;
+      const meta = card.querySelector('.idx-meta');
+      const bits = [];
+      if (d.pcr_oi != null) bits.push('<span>PCR <b>' + Number(d.pcr_oi).toFixed(2) + '</b></span>');
+      if (d.max_pain != null) bits.push('<span>Max Pain <b>' + fmt.n(d.max_pain) + '</b></span>');
+      if (d.dte != null) bits.push('<span>DTE <b>' + d.dte + 'd</b></span>');
+      meta.innerHTML = bits.join('');
+    });
+  }
+
+  function renderActivePane(){
+    const active = document.querySelector('#tabbar .tab.active').dataset.pane;
+    if (active === 'bias') paintBias();
+    else if (active === 'auto') paintAuto();
+    else if (active === 'scalper') $('scalpIndex').textContent = DISPLAY[CURRENT_INDEX];
+    else if (active === 'orb') $('orbIndex').textContent = DISPLAY[CURRENT_INDEX];
+  }
+
+  function paintBias(){
+    const d = LATEST[CURRENT_INDEX] || {};
+    $('scIndex').textContent = DISPLAY[CURRENT_INDEX];
+    const cls = bias(d.score, d.label);
+    $('scHero').className = 'score-big ' + cls;
+    $('scHero').textContent = fmt.score(d.score);
+    const pill = $('scPill'); pill.className = 'score-label ' + cls; pill.textContent = d.label || cls;
+    $('scTime').textContent = (d.time || '--:--') + ' · ' + (d.trading_date || '—');
+    const pct = Math.max(0, Math.min(100, (Number(d.score || 0) + 100) / 2));
+    $('scFill').style.width = pct + '%';
+    $('scNeedle').style.left = 'calc(' + pct + '% - 1.5px)';
+    $('scSpot').textContent = fmt.n(d.spot);
+    $('scPcr').textContent = fmt.n(d.pcr_oi);
+    $('scMp').textContent = fmt.n(d.max_pain);
+    $('scStr').textContent = fmt.n(d.straddle);
+    $('scIv').textContent = d.atm_iv != null ? Number(d.atm_iv).toFixed(1) + '%' : '—';
+    $('scExp').textContent = d.expiry || '—';
+    $('scDte').textContent = d.dte != null ? d.dte + 'd' : '—';
+    $('scLive').textContent = d.is_live ? 'Live' : (d.available ? 'Last recorded' : 'No data');
+  }
+
+  async function paintAuto(){
+    $('atIndex').textContent = DISPLAY[CURRENT_INDEX];
+    const r = await api('GET', '/api/engines/auto_trade/status');
+    if (!r.ok) return;
+    const s = r.data || {};
+    const extras = s.extras || {};
+    const engCfg = (extras.config || {});
+    const engIx = engCfg.index || 'NIFTY';
+    $('atTickerMeta').textContent = engIx === CURRENT_INDEX
+      ? ('Engine running on ' + engIx)
+      : ('Engine runs on ' + engIx + '; per-index desks are a later phase');
+
+    const stateTile = $('atState');
+    stateTile.className = 'at-tile ' + (s.is_active ? 'ok' : (s.last_tick_error ? 'bad' : 'warn'));
+    stateTile.querySelector('.v').textContent = s.last_tick_error ? 'ERROR' : (s.is_active ? 'LIVE' : 'IDLE');
+    stateTile.querySelector('.at-sub').textContent = s.last_tick_at ? ('Last tick: ' + new Date(s.last_tick_at + 'Z').toLocaleTimeString()) : '—';
+
+    $('atLastStatus').querySelector('.v').textContent = extras.last_status || '—';
+    $('atOpen').querySelector('.v').textContent = s.open_positions || 0;
+    $('atPnl').textContent = 'PnL today: ₹' + (s.pnl_today || 0).toFixed(2);
+
+    const snap = extras.last_snap || {};
+    $('atScore').textContent = snap.score != null ? fmt.score(snap.score) : '—';
+    $('atScoreMeta').textContent = (snap.label || '—') + (snap.time ? ' · ' + snap.time : '');
+
+    const live = extras.live_allowed;
+    const liveTile = $('atLive').parentElement;
+    liveTile.className = 'at-tile ' + (live ? 'ok' : 'warn');
+    $('atLive').textContent = live ? 'YES' : 'NO';
+    $('atLiveWhy').textContent = extras.live_why || (live ? 'All gates open' : 'Live gate blocked');
+
+    const wl = (extras.watchlist || []).length;
+    $('atWl').textContent = wl;
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

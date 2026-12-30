@@ -188,56 +188,8 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
 
 <div class="shell hidden" id="shell">
 
-  <!-- ─── SIDEBAR ─────────────────────────────────────── -->
-  <aside>
-    <div class="brand-row">
-      <span class="brand-dot" aria-hidden="true"></span>
-      <a class="brand-text" href="/">quantflux-bravo</a>
-    </div>
-    <nav class="side" aria-label="Primary">
-      <div class="sec-label">Workspace</div>
-      <a class="nav-item active" href="/dashboard" aria-current="page">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
-        Dashboard
-        <span class="chev">›</span>
-      </a>
-      <a class="nav-item disabled" href="#" title="Coming in a later phase">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 4 4 5-6"/></svg>
-        Trades
-        <span class="chev" style="font-size:9.5px;letter-spacing:.14em">SOON</span>
-      </a>
-      <div class="sec-label">Account</div>
-      <a class="nav-item" href="/settings">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Settings
-      </a>
-    </nav>
-    <div class="dock">
-      <div class="zerodha-pill off" id="dockZer" title="Zerodha session">
-        <span class="d"></span>
-        <span class="lbl">ZERODHA</span>
-        <span class="nm" id="dockZerNm">offline</span>
-        <div class="zact">
-          <a class="mini" id="zRefresh" href="/api/auth/login" title="Refresh / connect Zerodha session" aria-label="Refresh Zerodha">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          </a>
-          <button class="mini danger" id="zLogout" type="button" title="Sign out of Zerodha" aria-label="Sign out of Zerodha">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="user-card">
-        <span class="ava" id="dockAva">?</span>
-        <div class="user-meta">
-          <div class="nm" id="dockNm">—</div>
-          <div class="em" id="dockEm">—</div>
-        </div>
-        <button class="icon-btn" id="dockLogout" title="Sign out" aria-label="Sign out">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
-        </button>
-      </div>
-    </div>
-  </aside>
+  <!-- ─── SIDEBAR ─ shared component painted by /static/js/sidebar.js ─ -->
+  <aside id="sideMount"></aside>
 
   <!-- ─── MAIN ────────────────────────────────────────── -->
   <main>
@@ -357,9 +309,11 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
 
 <div class="toast" id="toast"></div>
 
+<script src="/static/js/sidebar.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const toast = (msg, kind='ok') => { const t=$('toast'); t.className='toast show '+kind; t.textContent=msg; setTimeout(()=>t.classList.remove('show'),2400); };
+window.QBToast = toast;
 const api = async (method, path) => {
   const r = await fetch(path, {method, credentials:'same-origin'});
   let data=null; try { data = await r.json(); } catch(e){}
@@ -386,7 +340,9 @@ async function boot(){
   if (!me.data.signed_in) { $('gateWrap').classList.remove('hidden'); return; }
   CURRENT_USER = me.data.user;
   $('shell').classList.remove('hidden');
-  paintDock(CURRENT_USER);
+  // Shared sidebar paints the dock + zerodha pill + user card and
+  // live-polls /api/user/me + /api/auth/status on its own.
+  await window.QBSidebar.mount('dashboard');
   paintGreeting(CURRENT_USER);
   wireIndexTabs();
   await Promise.all([loadZer(), loadEngines(), loadScore(CURRENT_INDEX), loadTicker()]);
@@ -412,15 +368,6 @@ function wireIndexTabs(){
   });
 }
 
-function initial(s){ return (s || '?').trim().charAt(0).toUpperCase(); }
-
-function paintDock(u){
-  const label = u.full_name || u.username;
-  $('dockAva').textContent = initial(label);
-  $('dockNm').textContent = label;
-  $('dockEm').textContent = u.email || '—';
-}
-
 function paintGreeting(u){
   const hour = new Date().getHours();
   const timeOfDay = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
@@ -439,14 +386,7 @@ async function loadZer(){
   const broker = d.broker_connected;
   const p = d.profile || {};
 
-  // Sidebar dock — compact Zerodha chip with action icons on the right.
-  const dz = $('dockZer');
-  dz.classList.toggle('on', conn); dz.classList.toggle('off', !conn);
-  $('dockZerNm').textContent = conn
-    ? ((p.zerodha_user_name || p.zerodha_user_id || 'connected') +
-       (p.zerodha_user_id && p.zerodha_user_name ? ' · ' + p.zerodha_user_id : ''))
-    : 'offline';
-  $('zRefresh').title = conn ? 'Refresh Zerodha session' : 'Connect Zerodha';
+  // Sidebar dock is now painted by QBSidebar (shared); nothing to do here.
 
   // Broker tile
   const bt = $('tileBroker');
@@ -552,20 +492,7 @@ async function loadTicker(){
   $('tkStale').style.display = (!anyLive && anyStale) ? '' : 'none';
 }
 
-$('dockLogout').addEventListener('click', async e => {
-  e.preventDefault(); e.stopPropagation();
-  if (!confirm('Sign out of the app?')) return;
-  await api('POST', '/api/user/logout');
-  location.href = '/';
-});
-// Sidebar Zerodha refresh is a plain link to /api/auth/login — browser nav
-// is fine. Logout (disconnect) needs a POST + toast.
-$('zLogout').addEventListener('click', async () => {
-  if (!confirm('Sign out of Zerodha (your app session stays active)?')) return;
-  const r = await api('POST', '/api/auth/logout');
-  if (r.ok) { toast('Zerodha session cleared'); loadZer(); }
-  else toast('Could not disconnect', 'bad');
-});
+// Sidebar handlers (dockLogout, zLogout, zRefresh) are wired by sidebar.js.
 
 boot();
 </script>

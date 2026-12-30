@@ -176,6 +176,10 @@ if STATIC_DIR.exists():
     @app.get("/dashboard")
     def dashboard_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "dashboard.html")
+
+    @app.get("/oi-xray")
+    def oi_xray_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "oi-xray.html")
 else:
     @app.get("/")
     def root() -> dict:

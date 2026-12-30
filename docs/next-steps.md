@@ -176,6 +176,19 @@ through Account B's Zerodha OAuth and persists the access token.
   under `/api/engines/auto_trade/status`.
 - Exit events are appended to `auto_trade_event` and visible.
 
+### Phase C.3b — Dashboard analytics parity with QuantFlux
+
+Add the QuantFlux-style Dashboard tiles that bravo currently lacks because
+they require broker data: Margin, Day P&L, Strategy P&L (from
+``auto_trade_position``), Positions (from broker), Kill Switch (cancel
+all + squareoff), Auto-Squareoff Fence, Advanced P&L Fence, Day-Loss
+Control, lifetime Analytics strip (Net P&L / Win Rate / Fills / Traded /
+Best Day / Worst Day / Avg Win / Avg Loss / Expectancy / Profit Factor
+/ Streak). Depends on extending ``app/broker.py`` with ``margin()``,
+``positions()``, ``orders()`` wrappers around KiteConnect, and surfacing
+them through a new ``app/routes/broker_routes.py``. Scalper + ORB engines
+should be ported before this phase lands.
+
 ### Phase C.4 — Port Scalper
 
 **Reference:** `../quantflux/research/scalper/engine.py`
