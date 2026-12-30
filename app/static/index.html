@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QuantFlux star market</title>
+<meta name="claude:search" content="Interactive WebGL landing page for QuantFlux, automated market trading. Thousands of glowing particles form candlesticks, a bull, a bear and flowing buy and sell orders above a dark navy grid. Drag to orbit, tap for ripples, press the round button to transform the scene. Particle art, 3D hero, trading website.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap">
+<style>
+:root{--bg:#03050f;--ink:#f3f7ff;--soft:#aab6d0;--line:rgba(140,165,220,.28);--blue:#3b82f6;--cyan:#22d3ee;--hue:#22d3ee}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;overscroll-behavior:none}
+#sky{position:fixed;inset:0;background:radial-gradient(70% 55% at 62% 78%,rgba(14,90,120,.38),transparent 70%),radial-gradient(60% 50% at 15% 0,rgba(37,70,180,.30),transparent 70%),var(--bg)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="sky"></div>
+<canvas id="gl" tabindex="0" role="img" aria-label="Glowing particles forming a market scene. Drag or use the arrow keys to turn it."></canvas>
+
+<style>
+.ui{position:fixed;inset:0;display:grid;grid-template-rows:auto auto 1fr auto;gap:clamp(14px,3vh,30px);padding:clamp(14px,2.6vw,32px) max(16px,4vw) 14px;pointer-events:none}
+.ui a,.ui button{pointer-events:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{font-weight:800;font-size:clamp(23px,3vw,30px);letter-spacing:-.03em;background:linear-gradient(90deg,#6aa6ff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sign{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:22px;background:linear-gradient(90deg,#1d4ed8,#0e7490);color:#fff;font-weight:600;text-decoration:none}
+.sign:hover{filter:brightness(1.15)}
+h1{margin:0;font-weight:800;font-size:clamp(32px,5.4vw,52px);line-height:1.05;letter-spacing:-.035em;max-width:11em;text-wrap:balance}
+#say{margin:12px 0 0;max-width:34em;color:var(--soft);min-height:3em;text-shadow:0 0 10px var(--bg)}
+#say b{color:var(--hue);font-weight:600}
+@media(min-width:900px){.copy{align-self:start;max-width:440px;padding-top:9vh}}
+@media(max-height:520px){#say{display:none}h1{font-size:28px}.ui{gap:8px}}
+</style>
+<div class="ui">
+<header>
+  <span class="brand">QuantFlux</span>
+  <a class="sign" href="https://www.quantflux.in" target="_blank" rel="noopener">Sign in</a>
+</header>
+<div class="copy">
+  <h1>Automated market trading</h1>
+  <p id="say" aria-live="polite"><b>Candles.</b> Each one holds four prices: open, high, low and close.</p>
+</div>
+
+<style>
+footer{grid-row:4;display:grid;justify-items:center;gap:12px;text-align:center}
+#turn{width:76px;height:76px;border-radius:50%;border:1.5px solid var(--hue);background:rgba(8,14,34,.72);color:var(--ink);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 26px -6px var(--hue);transition:transform .3s,border-color .8s,box-shadow .8s}
+#turn:hover{transform:scale(1.06)}#turn:active{transform:scale(.95)}
+#turn svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav{display:flex;padding:4px;border:1px solid var(--line);border-radius:26px;background:rgba(8,14,34,.72)}
+nav button{min-height:44px;padding:0 clamp(12px,3.6vw,20px);border:0;border-radius:22px;background:none;color:var(--soft);font:500 15px Inter,system-ui,sans-serif;cursor:pointer}
+nav button:hover{color:var(--ink)}
+nav button[aria-pressed=true]{background:rgba(130,160,230,.2);color:var(--ink)}
+footer p{margin:0;font-size:13px;color:#93a0bd}
+</style>
+<footer>
+  <button id="turn" aria-label="Transform to the next scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.6L20 8M20 4v4h-4M20 13a8 8 0 0 1-14 4.6L4 16M4 20v-4h4"/></svg></button>
+  <nav id="tabs" aria-label="Scenes"></nav>
+  <p>Drag to turn, tap for ripples. Illustration only, not market data. Trading carries risk of loss.</p>
+</footer>
+</div>
+
+<script>
+{
+const $=i=>document.getElementById(i), cv=$('gl');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const N=innerWidth<700?17000:30000;
+let seed=11; const R=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const mix=(a,b,t)=>a+(b-a)*t, G=[.12,.9,.55],RED=[1,.24,.32],BL=[.25,.5,1],CY=[.13,.83,.95],VI=[.62,.36,1];
+
+// ---------- shapes: outlines in a 512 x 360 box, puffed out into solid bodies ----------
+function smooth(p){const o=[],n=p.length;for(let i=0;i<n;i++){const a=p[(i+n-1)%n],b=p[i],c=p[(i+1)%n],d=p[(i+2)%n];
+  for(let k=0;k<6;k++){const t=k/6,q=t*t,r=q*t;o.push([0,1].map(j=>.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*q+(3*b[j]-a[j]-3*c[j]+d[j])*r)))}}return o}
+const ring=(x,y,r)=>[0,1,2,3,4,5,6,7].map(i=>[x+r*Math.cos(i*Math.PI/4),y+r*Math.sin(i*Math.PI/4)]);
+function near(P,x,y){let inn=false,m=1e9;for(let i=0,j=P.length-1;i<P.length;j=i++){const[a,b]=P[i],[c,d]=P[j];
+  if((b>y)!=(d>y)&&x<(c-a)*(y-b)/(d-b)+a)inn=!inn;
+  const u=c-a,v=d-b,t=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));m=Math.min(m,Math.hypot(x-a-u*t,y-b-v*t))}return[inn,m]}
+function animal(parts,flip,c1,c2,eye){
+  const pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  const ps=parts.map(([pts,z,dep,rad,w])=>{const P=smooth(pts),xs=P.map(p=>p[0]),ys=P.map(p=>p[1]);
+    const b=[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)];return{P,z,dep,rad,b,w}});
+  const tot=ps.reduce((s,p)=>s+p.w,0);let i=0;
+  for(const q of ps){const end=q===ps[ps.length-1]?N:Math.min(N,i+Math.round(N*q.w/tot));let guard=0;
+    while(i<end&&guard++<N*40){let x,y,d;
+      if(R()<.3){const e=q.P[R()*q.P.length|0];x=e[0]+(R()-.5)*5;y=e[1]+(R()-.5)*5;d=0}
+      else{x=mix(q.b[0],q.b[1],R());y=mix(q.b[2],q.b[3],R());const r=near(q.P,x,y);if(!r[0])continue;d=r[1]}
+      const e=Math.min(1,d/q.rad),z=q.z+(R()<.5?-1:1)*q.dep*Math.sqrt(1-(1-e)**2);
+      const s=(flip?-1:1);put(pos,i,s*(x-250)/100,(347-y)/100,z/100);
+      const h=Math.max(0,Math.min(1,(x-60)/400)),g=mix(1.15,.42,e);for(let k=0;k<3;k++)col[i*3+k]=mix(c1[k],c2[k],h)*g;i++}}
+  for(let k=0;k<90;k++){const j=R()*N|0,a=R()*7,r=R()*4;put(pos,j,(flip?-1:1)*(eye[0]-250+Math.cos(a)*r)/100,(347-eye[1]+Math.sin(a)*r)/100,(k%2?1:-1)*eye[2]/100);col.set([1.6,1.6,1.6],j*3)}
+  return dust(pos,col)}
+function put(a,i,x,y,z){a[i*3]=x;a[i*3+1]=y;a[i*3+2]=z}
+function dust(p,c){for(let i=0;i<N*.035;i++){const j=R()*N|0;put(p,j,(R()-.5)*8,R()*4,(R()-.5)*5);const g=.35+R()*.4;c.set([BL[0]*g+.1,BL[1]*g,BL[2]*g],j*3)}return{pos:p,col:c}}
+
+const horn=[[392,134],[424,122],[441,96],[446,52],[459,94],[446,130],[418,150]];
+const bull=()=>animal([
+ [[[92,150],[130,120],[200,118],[270,100],[325,76],[372,94],[405,126],[438,163],[464,206],[458,231],[432,234],[405,208],[385,216],[368,250],[330,262],[260,250],[190,240],[150,234],[105,226],[84,190]],0,58,62,52],
+ [[[90,175],[150,195],[150,248],[124,285],[132,328],[142,346],[106,346],[106,326],[92,286],[84,235]],30,17,18,10],
+ [[[130,205],[182,222],[178,262],[160,290],[172,332],[182,346],[146,346],[144,326],[134,290]],-30,16,17,8],
+ [[[298,215],[356,228],[347,280],[338,325],[348,346],[312,346],[314,325],[306,280]],32,17,18,10],
+ [[[335,225],[378,222],[388,260],[416,284],[404,318],[388,334],[376,320],[384,296],[350,272]],-32,15,16,8],
+ [horn,30,8,8,6],[horn,-30,8,8,6],
+ [[[96,140],[66,112],[40,124],[28,168],[20,200],[30,222],[42,202],[38,170],[48,134],[66,124],[90,154]],0,6,6,5]
+],false,[.05,.75,.5],[.2,1,.8],[418,166,34]);
+const bear=()=>animal([
+ [[[68,192],[82,142],[130,112],[200,108],[262,92],[302,84],[345,104],[378,108],[408,122],[430,148],[460,166],[466,184],[442,197],[405,202],[378,218],[355,246],[300,258],[210,260],[140,252],[88,240]],0,66,70,54],
+ [[[72,185],[150,205],[152,260],[140,300],[150,326],[164,346],[94,346],[92,320],[76,268]],34,24,26,12],
+ [[[138,220],[196,232],[194,280],[198,322],[212,346],[152,346],[154,310],[142,270]],-34,22,24,9],
+ [[[262,205],[346,212],[337,275],[332,318],[352,346],[284,346],[285,310],[268,265]],36,24,26,12],
+ [[[322,215],[376,212],[382,270],[394,318],[414,346],[354,346],[350,310],[333,270]],-36,22,24,9],
+ [ring(368,98,17),28,9,12,4],[ring(368,98,17),-28,9,12,4],[ring(68,162,11),0,8,9,2]
+],true,[.62,.2,.75],[1,.3,.34],[424,152,30]);
+
+function candles(){const pos=new Float32Array(N*3),col=new Float32Array(N*3),K=19,cs=[];let v=.9;seed=11;for(let i=0;i<30000;i++)R();
+  for(let k=0;k<K;k++){const o=v,c=Math.max(.35,Math.min(2.75,o+(R()-.4)*.62+.03));v=c;cs.push({x:(k-(K-1)/2)*.27,a:Math.min(o,c),b:Math.max(o,c)+.05,lo:Math.min(o,c)-.08-R()*.24,hi:Math.max(o,c)+.1+R()*.26,up:c>=o,c})}
+  for(let i=0;i<N;i++){const k=i%K,q=cs[k],r=R();let x,y,z,g=1;
+    if(r<.1){const f=R()*(K-1),j=f|0,t=f-j,s=t*t*(3-2*t);const m=j=>{let s=0,n=0;for(let a=Math.max(0,j-3);a<=j;a++){s+=cs[a].c;n++}return s/n};
+      put(pos,i,(f-(K-1)/2)*.27,mix(m(j),m(Math.min(K-1,j+1)),s)+(R()-.5)*.02,.3+(R()-.5)*.05);col.set(CY.map(v=>v*1.1),i*3);continue}
+    if(r<.24){x=(R()-.5)*.022;z=(R()-.5)*.022;y=mix(q.lo,q.hi,R());g=1.1}
+    else{const w=.09;x=(R()-.5)*2*w;z=(R()-.5)*2*w;y=mix(q.a,q.b,R());const f=R()*5|0;
+      if(f==0)x=w;else if(f==1)x=-w;else if(f==2)z=w;else if(f==3)z=-w;else y=R()<.5?q.a:q.b;
+      if(R()<.3){x=x>0?w:-w;z=z>0?w:-w;g=1.35}else g=.6}
+    put(pos,i,q.x+x,y,z);col.set((q.up?G:RED).map(v=>v*g),i*3)}
+  return dust(pos,col)}
+function flow(){const pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  for(let i=0;i<N;i++){const buy=i%2,l=R()*13|0,z=(buy?1:-1)*(.08+l*.11);
+    put(pos,i,(R()-.5)*6,1.45+(buy?-1:1)*l*.045+(R()-.5)*.035,z+(R()-.5)*.03);
+    const a=buy?CY:VI,b=buy?BL:RED,t=l/13;col.set([0,1,2].map(k=>mix(a[k],b[k],t)*(.55+R()*.55)),i*3)}
+  return{pos,col}}
+const S=[
+ {n:'Candles',hue:'#22d3ee',t:'Each one holds four prices: open, high, low and close.',f:candles,yaw:-.42},
+ {n:'Bull',hue:'#34e3a0',t:'Buyers lead, and prices push higher.',f:bull,yaw:-.38},
+ {n:'Bear',hue:'#ff6470',t:'Sellers lead, and prices swipe lower.',f:bear,yaw:.38},
+ {n:'Flow',hue:'#a78bfa',t:'Buy and sell orders stream past each other, and price moves between them.',f:flow,yaw:-.5,flow:1}];
+const get=i=>S[i].d||(S[i].d=S[i].f());
+
+// ---------- state ----------
+let cur=0,from=0,m=1,wait=-1,yaw=S[0].yaw,pitch=.16,spin=0,t0=performance.now(),W,H,dpr,draw=()=>{},upload=()=>{},rip=[],need=true;
+$('tabs').innerHTML=S.map((s,i)=>`<button id="tab-${i}" aria-pressed="${i==0}">${s.n}</button>`).join('');
+function go(i){if(i==cur&&wait<0)return;if(m<1){wait=i;return}
+  from=cur;cur=i;upload();m=still?1:0;need=true;
+  if(!drag)aim=S[i].yaw;
+  document.documentElement.style.setProperty('--hue',S[i].hue);
+  $('say').innerHTML=`<b>${S[i].n}.</b> ${S[i].t}`;
+  S.forEach((_,k)=>$('tab-'+k).setAttribute('aria-pressed',k==i))}
+let drag=null,aim=S[0].yaw;
+S.forEach((_,i)=>$('tab-'+i).onclick=()=>go(i));
+$('turn').onclick=()=>go(((wait<0?cur:wait)+1)%S.length);
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,d:0};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const x=e.clientX-drag.x,y=e.clientY-drag.y;drag.d+=Math.abs(x)+Math.abs(y);drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.d>6){aim+=x*.007;yaw=aim;pitch=Math.max(.03,Math.min(1.1,pitch+y*.005));need=true}});
+cv.addEventListener('pointerup',e=>{if(drag&&drag.d<=6)ripple(e.clientX,e.clientY);drag=null});
+cv.addEventListener('pointercancel',()=>drag=null);
+cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,.08],ArrowDown:[0,-.08]}[e.key];
+  if(k){aim+=k[0];if(still)yaw=aim;pitch=Math.max(.03,Math.min(1.1,pitch+k[1]));need=true;e.preventDefault()}
+  if(e.key==' '||e.key=='Enter'){e.preventDefault();ripple(W*.5,H*.7)}});
+
+// ---------- camera ----------
+function cam(){const wide=W>=900,asp=W/H,f=2.1,ox=wide?.30:0,oy=wide?-.06:(H<560?-.05:-.12);
+  const half=wide?2.9/(1-ox):2.65, D=Math.max(half*f/asp,wide?6.6:7.2);return{f,asp,ox,oy,D,ty:1.25}}
+function ripple(px,py){if(still)return;const c=cam(),nx=(px/W*2-1-c.ox)*c.asp/c.f,ny=(1-py/H*2-c.oy)/c.f;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw+spin),sy=Math.sin(yaw+spin);
+  const ey=c.ty+sp*c.D,dy=ny*cp-sp,dz=-(cp+ny*sp),k=dy<-.03?ey/-dy:c.D;
+  let x=nx*k,z=cp*c.D+dz*k;z=Math.max(-7,Math.min(4,z));x=Math.max(-7,Math.min(7,x));
+  rip.unshift([x*cy-z*sy,x*sy+z*cy,(performance.now()-t0)/1000]);rip.length=Math.min(rip.length,4)}
+function size(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);cv.width=W*dpr;cv.height=H*dpr;need=true}
+addEventListener('resize',size);size();
+
+// ---------- WebGL ----------
+const HEAD=`precision highp float;uniform float T,F,A,OX,OY,D,TY,PX;uniform vec2 O;uniform vec3 RP[4];varying vec4 vc;
+vec4 proj(vec3 p){float c=cos(O.x),s=sin(O.x);p=vec3(p.x*c+p.z*s,p.y-TY,-p.x*s+p.z*c);c=cos(O.y);s=sin(O.y);
+p=vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c);float w=D-p.z;return vec4(p.x*F/A+OX*w,p.y*F+OY*w,0.,w);}
+float wave(vec2 q){float h=0.;for(int i=0;i<4;i++){float a=T-RP[i].z;if(a>0.&&a<4.){float d=distance(q,RP[i].xy)-a*2.2;h+=exp(-d*d*9.)*(1.-a/4.);}}return h;}`;
+const VS=HEAD+`attribute vec3 a,b,ca,cb;attribute float r;uniform float M,FA,FB,MIR;
+vec3 fl(vec3 p,float k){float s=sign(p.z);vec3 q=p;q.x=mod(p.x+s*T*(.35+.3*r)+3.,6.)-3.;q.y+=sin(q.x*1.5+p.z*1.4+T*.6)*.42+sin(q.x*.7-T*.35)*.25;return mix(p,q,k);}
+void main(){float t=clamp(M*1.5-r*.5,0.,1.);t=t*t*(3.-2.*t);vec3 p=mix(fl(a,FA),fl(b,FB),t);float k=sin(t*3.14159);
+p+=k*vec3(sin(r*91.+p.y*3.),.35+cos(r*57.+p.x*2.)*.7,sin(r*33.+p.x*3.))*.75;
+p+=.012*vec3(sin(T*1.3+r*80.),cos(T*1.1+r*60.),sin(T+r*40.));
+float h=wave(p.xz);p.y+=h*.16;float al=mix(.62,.3,MIR);
+float e=max(FA*(1.-t),FB*t);al*=mix(1.,smoothstep(3.,2.1,abs(p.x)),e);
+if(MIR>.5){p.y=-p.y;al*=smoothstep(-2.4,0.,p.y)*.7;p.x+=sin(p.y*9.+T*1.4)*.03;}
+gl_Position=proj(p);gl_PointSize=PX*(.65+r*r*1.1+h)/gl_Position.w*.052*(1.+k*.4);
+vc=vec4(mix(ca,cb,t)*(1.+h*1.2)*(.8+.35*sin(T*2.+r*200.)),al);}`;
+const FL=HEAD+`attribute vec2 g;void main(){float h=wave(g);vec3 p=vec3(g.x,sin(g.x*1.1+T*.5)*.02+h*.2,g.y);gl_Position=proj(p);
+gl_PointSize=PX*.034/gl_Position.w*(1.+h*1.3);float f=smoothstep(7.5,1.5,length(g*vec2(.9,1.2)));
+vc=vec4(mix(vec3(.16,.32,.72),vec3(.25,.9,1.),min(h,1.)),f*(.42+h*.9));}`;
+const FS=`precision mediump float;varying vec4 vc;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,.1,d);vec3 c=min(vc.rgb*vc.a*a*a,1.);gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
+const gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false});
+function prog(v){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,FS]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+  if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  const u={};return{p,u:n=>u[n]===undefined?u[n]=gl.getUniformLocation(p,n):u[n]}}
+function start3d(){
+  const P=prog(VS),Q=prog(FL),mk=d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return b};
+  const buf=S.map(()=>null),B=i=>buf[i]||(buf[i]={p:mk(get(i).pos),c:mk(get(i).col)});
+  const rb=mk(Float32Array.from({length:N},R)),g=[];
+  for(let x=-7;x<=7.01;x+=.5)for(let z=-7;z<=5;z+=.07)g.push(x,z);for(let z=-7;z<=5.01;z+=.5)for(let x=-7;x<=7;x+=.07)g.push(x,z);
+  const gb=mk(new Float32Array(g));
+  const at=(pr,n,b,s)=>{const l=gl.getAttribLocation(pr.p,n);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0)};
+  upload=()=>B(cur);
+  draw=T=>{const c=cam();gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);
+    const rp=new Float32Array(12).fill(-99);rip.forEach((r,i)=>rp.set(r,i*3));
+    for(let i=0;i<8;i++)gl.disableVertexAttribArray(i);
+    const com=q=>{gl.useProgram(q.p);const v={T,F:c.f,A:c.asp,OX:c.ox,OY:c.oy,D:c.D,TY:c.ty,PX:cv.height*c.f/2};for(const k in v)gl.uniform1f(q.u(k),v[k]);gl.uniform2f(q.u('O'),yaw+spin,pitch);gl.uniform3fv(q.u('RP'),rp)};
+    com(Q);at(Q,'g',gb,2);gl.drawArrays(gl.POINTS,0,g.length/2);
+    for(let i=0;i<8;i++)gl.disableVertexAttribArray(i);
+    com(P);const a=B(from),b=B(cur);at(P,'a',a.p,3);at(P,'b',b.p,3);at(P,'ca',a.c,3);at(P,'cb',b.c,3);at(P,'r',rb,1);
+    gl.uniform1f(P.u('M'),m);gl.uniform1f(P.u('FA'),S[from].flow||0);gl.uniform1f(P.u('FB'),S[cur].flow||0);
+    gl.uniform1f(P.u('MIR'),1);gl.drawArrays(gl.POINTS,0,N);gl.uniform1f(P.u('MIR'),0);gl.drawArrays(gl.POINTS,0,N)};
+}
+// ---------- still picture where WebGL is missing ----------
+function start2d(old){let el=cv;if(old){el=document.createElement('canvas');el.style.pointerEvents='none';cv.style.opacity=0;cv.after(el)}
+  const x=el.getContext('2d');if(!x)return;let key='';
+  draw=()=>{m=1;const k=[cur,yaw,pitch,W,H].join();if(k==key)return;key=k;
+    el.width=W*dpr;el.height=H*dpr;x.globalCompositeOperation='lighter';const c=cam(),d=get(cur),cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    for(let i=0;i<N;i++){const a=d.pos[i*3],b=d.pos[i*3+1]-c.ty,e=d.pos[i*3+2],X=a*cy+e*sy,Z=-a*sy+e*cy,Y=b*cp-Z*sp,w=c.D-(b*sp+Z*cp);
+      const u=(X*c.f/c.asp/w+c.ox+1)/2*el.width,v=(1-Y*c.f/w-c.oy)/2*el.height;
+      x.fillStyle=`rgba(${[0,1,2].map(q=>Math.min(255,d.col[i*3+q]*255|0))},.65)`;x.fillRect(u,v,1.4*dpr,1.4*dpr)}}}
+let flat=!gl;
+if(gl){try{start3d()}catch(e){console.error(e);flat=true}}
+if(flat)start2d(!!gl);
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(!flat){flat=true;start2d(true);need=true}});
+
+let last=performance.now();
+function tick(n){const dt=Math.min(.05,(n-last)/1000);last=n;
+  if(!still&&!flat){if(m<1)m=Math.min(1,m+dt/2.3);yaw+=(aim-yaw)*Math.min(1,dt*2.5);spin=Math.sin((n-t0)/5200)*.16;draw((n-t0)/1000)}
+  else if(need){need=false;yaw=aim;draw(still?3:0)}
+  if(m>=1&&wait>=0){const w=wait;wait=-1;go(w)}
+  requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

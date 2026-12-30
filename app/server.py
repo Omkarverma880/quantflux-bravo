@@ -1,0 +1,135 @@
+"""
+FastAPI entry for quantflux-bravo.
+
+Boots the app, verifies the upstream contract, starts a background loop that
+ticks each engine at its own cadence, and serves the landing page at ``/``.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+import urllib.request
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app import config, engines
+from app import quantflux_client as api
+from app.routes.engines_routes import router as engines_router
+from app.routes.health_routes import router as health_router
+from app.routes.score_routes import router as score_router
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s | %(message)s",
+)
+logger = logging.getLogger("server")
+
+
+# ── background loop ─────────────────────────────────────────────────────────
+# Ticks every second; each engine is called only when it's due (based on its
+# tick_interval_s). Matches QuantFlux's model so behaviour is predictable.
+async def _engine_loop() -> None:
+    await asyncio.sleep(3)  # let startup settle
+    last_tick: dict[str, float] = {e.name: 0.0 for e in engines.ALL_ENGINES}
+    loop = asyncio.get_running_loop()
+    while True:
+        try:
+            await asyncio.sleep(1)
+            now = time.time()
+            for eng in engines.ALL_ENGINES:
+                if now - last_tick[eng.name] < eng.tick_interval_s:
+                    continue
+                last_tick[eng.name] = now
+                await loop.run_in_executor(None, eng.tick)
+        except asyncio.CancelledError:
+            logger.info("engine loop cancelled")
+            break
+        except Exception:
+            logger.exception("engine loop error")
+            await asyncio.sleep(5)
+
+
+def _log_outbound_ip() -> None:
+    """Print this deployment's outbound IP so the user can whitelist it for
+    Account B's Zerodha API key."""
+    for svc in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://checkip.amazonaws.com"):
+        try:
+            with urllib.request.urlopen(svc, timeout=4) as r:
+                ip = r.read().decode().strip()
+                if ip:
+                    logger.info("===== OUTBOUND IP: %s  (whitelist in Account B's Zerodha) =====", ip)
+                    return
+        except Exception:
+            continue
+    logger.warning("could not resolve outbound IP")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    logger.info("quantflux-bravo starting …")
+    logger.info("config: %s", config.summary())
+    try:
+        _log_outbound_ip()
+    except Exception as exc:
+        logger.warning("outbound IP lookup failed: %s", exc)
+    try:
+        api.check_version_on_boot()
+    except Exception as exc:
+        logger.warning("upstream check failed: %s", exc)
+
+    task = asyncio.create_task(_engine_loop())
+    logger.info("ready")
+    yield
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    api.close()
+    logger.info("shut down")
+
+
+# ── app ─────────────────────────────────────────────────────────────────────
+app = FastAPI(
+    title="quantflux-bravo",
+    description="Automated trading on Account B, consuming scores from QuantFlux.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=config.CORS_ORIGIN_REGEX,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+)
+
+app.include_router(health_router, prefix="/api", tags=["Health"])
+app.include_router(score_router, prefix="/api/score", tags=["Score"])
+app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
+
+
+# ── landing page ────────────────────────────────────────────────────────────
+STATIC_DIR = config.STATIC_DIR
+
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @app.get("/")
+    def root() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+else:
+    @app.get("/")
+    def root() -> dict:
+        return {
+            "status": "ok",
+            "service": "quantflux-bravo",
+            "note": "landing page not found; put it at app/static/index.html",
+        }

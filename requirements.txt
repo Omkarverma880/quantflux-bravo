@@ -1,0 +1,15 @@
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+python-dotenv==1.0.1
+httpx==0.28.1
+sqlalchemy==2.0.36
+# psycopg2-binary is Postgres only; local dev uses sqlite and can skip it,
+# but Railway production needs it.
+psycopg2-binary==2.9.10
+# Zerodha official SDK
+kiteconnect==5.0.1
+# Dev / test
+pytest==8.3.4
+pytest-asyncio==0.24.0
+respx==0.22.0

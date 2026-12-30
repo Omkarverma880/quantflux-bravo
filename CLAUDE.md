@@ -1,0 +1,159 @@
+# CLAUDE.md — quantflux-bravo
+
+> Read this file first, every new chat session. It is the project's working
+> memory — it exists because chat context doesn't survive between sessions,
+> and this file is how a fresh model instance catches up in one minute instead
+> of re-deriving the architecture from scratch.
+
+---
+
+## What this app is
+
+A **second trading app** that runs the same automated engines as QuantFlux, but
+on a **second Zerodha account** (Account B).
+
+## Why it exists (don't skip — this shapes every decision)
+
+- Zerodha's API pins **one static outbound IP per API key**. The user has two
+  Zerodha accounts — Account A (existing) and Account B (new). They cannot
+  share an API key, and whichever IP the second key whitelists must be
+  reachable from where that account's orders originate.
+- QuantFlux is already deployed to a Railway service with its own static IP,
+  whitelisted against Account A's Kite API key.
+- Cloning QuantFlux to a second Railway service "just to get a second static
+  IP" wastes build time and splits the source of truth for computed scores.
+  Two codebases drifting apart silently is the worst possible outcome.
+- **The chosen architecture:** QuantFlux exposes its score data via a frozen,
+  read-only public API. This app consumes that API, runs its own engines
+  (Auto Trade / Scalper / ORB), and places orders against Account B.
+  QuantFlux never knows this app exists.
+
+## Hard boundaries
+
+| this app                                             | QuantFlux                                   |
+|------------------------------------------------------|---------------------------------------------|
+| reads scores via `GET /api/public/v1/*`              | computes and stores the scores              |
+| broker = Account B's Kite API                        | broker = Account A's Kite API               |
+| runs Auto Trade / Scalper / ORB                      | runs OI Lab + 20+ other strategies          |
+| writes to **its own** Postgres                       | writes to **its own** Postgres              |
+| has **no OI Lab, no bias-tape writer**               | owns OI Lab + bias-tape writer              |
+| talks to QuantFlux only over HTTPS                   | does not know this app exists               |
+
+**Never port the score-computing code into this app.** If you think you need to,
+you're almost certainly wrong — if the score is broken or missing, fix it in
+QuantFlux. Two implementations of the same score will drift and you will chase
+ghost bugs forever.
+
+## Data flow
+
+```
+Zerodha (Account A)                Zerodha (Account B)
+       ▲                                  ▲
+       │ orders                           │ orders
+       │                                  │
+┌──────┴──────┐  HTTPS, X-API-Key  ┌──────┴──────────┐
+│  QuantFlux  │  ◄──  score/latest ◄│ quantflux-bravo │
+│  (Account A) │  ──►  rows/bars   ►│  (Account B)    │
+└──────┬──────┘                     └──────┬──────────┘
+       │                                   │
+       ▼                                   ▼
+   Postgres A                           Postgres B
+```
+
+- QuantFlux computes the OI bias score once a minute (its existing background
+  loop). Score lands in Postgres A.
+- This app polls `/api/public/v1/oi/score/latest` every 20–60 s, reads the
+  current bias, decides whether to enter a trade.
+- This app's orders never go through QuantFlux — they go straight to Zerodha
+  via `kiteconnect` using **Account B's** keys.
+
+## Standing constraints (from the user, carry across sessions)
+
+- **Never touch the QuantFlux repo from this app's chat sessions.** If you
+  need to adjust the public API, start a new chat in the QuantFlux repo. The
+  contract between the two apps (`docs/public-api-contract.md`) is frozen —
+  if you need to extend it, add a new endpoint; never change the shape of an
+  existing one.
+- **This is a production trading system.** The user manages real money across
+  two Zerodha accounts. Zero tolerance for silent breakage.
+  - Default `PAPER_TRADE=true`, `TRADING_ENABLED=false`. Live trading requires
+    BOTH env flags on the server AND an explicit per-stock live toggle.
+  - Paper mode never calls the broker's order endpoints — not even for
+    "pre-flight" checks.
+- **Never commit without being asked.** The user runs `git commit` themselves.
+- **Don't invent features.** The engines ported here must match QuantFlux's
+  equivalent engines in semantics — the reference files live at
+  `../quantflux/research/<engine_name>/` on the user's disk.
+- **Keep the chat lean.** Terse responses. Don't narrate internal thinking.
+
+## File map
+
+```
+app/
+├── __init__.py
+├── server.py              FastAPI app, lifespan, router mounts, landing
+├── config.py              env loader — single source of truth for settings
+├── quantflux_client.py    HTTP client for /api/public/v1/* (httpx, retries,
+│                          pins API_VERSION, 10 s timeout, bearer auth)
+├── broker.py              thin wrapper around kiteconnect for Account B
+├── routes/
+│   ├── health_routes.py   GET /api/health
+│   ├── score_routes.py    GET /api/score/latest → proxies to QuantFlux
+│   └── engines_routes.py  status / start / stop for each engine (stub)
+├── engines/
+│   ├── base.py            Engine protocol: tick(score) -> list[Action]
+│   ├── auto_trade.py      score-based intraday engine (STUB)
+│   ├── scalper.py         scalp engine (STUB)
+│   └── orb.py             opening-range breakout (STUB)
+└── static/
+    └── index.html         landing page (WebGL hero)
+
+docs/
+├── architecture.md              why two apps, data flow, deployment
+├── public-api-contract.md       frozen copy of QuantFlux's docs/public-api.md
+└── strategy-rules.md            engine semantics; both apps follow these
+
+tests/
+└── test_quantflux_client.py
+```
+
+## Session-start ritual
+
+When a new chat opens in this repo, the first user message is typically:
+
+> "Read CLAUDE.md, docs/architecture.md, and docs/public-api-contract.md
+> before anything else. Then <task>."
+
+Do exactly that. Then confirm you understand the hard boundaries above before
+suggesting any code change.
+
+## Common tasks and where they belong
+
+| Task                                                 | Where it lives                                 |
+|------------------------------------------------------|------------------------------------------------|
+| Port a new engine from QuantFlux                     | `app/engines/<name>.py` (new file)             |
+| Change how we fetch the score                        | `app/quantflux_client.py`                      |
+| Add a new endpoint to the public API                 | **QuantFlux repo**, then update the contract   |
+| Change Account B broker behaviour                    | `app/broker.py`                                |
+| Change what the landing shows                        | `app/static/index.html`                        |
+| Add a new engine's schedule/trigger                  | `app/server.py` background loop                |
+
+## What NOT to do
+
+- Do not create a `research/` folder here that mirrors QuantFlux's — engines
+  live in `app/engines/`. QuantFlux's `research/` is reserved for the
+  score-computing code; this app has none of that.
+- Do not add a bias-tape writer. QuantFlux writes the tape; this app only reads.
+- Do not import `research.oi_lab` or any QuantFlux module here. The two repos
+  share NOTHING except the HTTP contract.
+- Do not add any dashboard that duplicates QuantFlux's Dashboard — this app's
+  UI is minimal, only for monitoring its own engines.
+
+## Related
+
+- Upstream: QuantFlux at `../quantflux/` on this disk (and on GitHub)
+- Upstream public-API source: `../quantflux/docs/public-api.md`
+- Upstream reference engines (for porting):
+  - Auto Trade → `../quantflux/research/equity_autotrade/`
+  - Scalper   → `../quantflux/research/scalper/`
+  - ORB       → `../quantflux/research/gap_score_orb/`
