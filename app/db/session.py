@@ -59,12 +59,44 @@ def get_db_session() -> Session:
 
 
 def init_db() -> None:
-    """Idempotent — create any table that does not already exist.
+    """Idempotent — create any table that does not already exist, and run
+    small inline column migrations for tables that existed before.
 
     Must be called inside the FastAPI lifespan, after config is loaded.
-    Safe to re-run: ``create_all`` only creates missing tables.
+    Safe to re-run: ``create_all`` only creates missing tables, and the
+    column shim uses ``IF NOT EXISTS`` semantics.
     """
     # Importing the module side-effects every model class onto Base.metadata.
     # Keep the import local so test suites that stub out the DB can skip it.
     from app.db import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
+    _ensure_users_columns()
+
+
+def _ensure_users_columns() -> None:
+    """Add multi-user columns to an existing ``users`` table if they are
+    missing. On a brand-new DB this is a no-op because ``create_all``
+    already added them. On an existing bravo Postgres (shipped before
+    multi-user) this performs the one-time migration without Alembic.
+    """
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    if "users" not in insp.get_table_names():
+        return
+    existing = {c["name"] for c in insp.get_columns("users")}
+    # Keep every added column nullable so ALTER TABLE never blocks on
+    # existing rows. API-level validation enforces presence on register.
+    new_cols = {
+        "username": "VARCHAR(50)",
+        "email": "VARCHAR(255)",
+        "password_hash": "VARCHAR(255)",
+        "full_name": "VARCHAR(100)",
+        "is_onboarded": "BOOLEAN DEFAULT FALSE",
+    }
+    missing = {k: v for k, v in new_cols.items() if k not in existing}
+    if not missing:
+        return
+    with engine.begin() as conn:
+        for name, type_ in missing.items():
+            conn.execute(text(f"ALTER TABLE users ADD COLUMN {name} {type_}"))
+    logger.info("Added columns to users: %s", list(missing))

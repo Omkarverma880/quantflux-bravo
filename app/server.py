@@ -28,6 +28,7 @@ from app.routes.auth_routes import router as auth_router
 from app.routes.engines_routes import router as engines_router
 from app.routes.health_routes import router as health_router
 from app.routes.score_routes import router as score_router
+from app.routes.user_routes import router as user_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -83,19 +84,21 @@ async def lifespan(_: FastAPI):
     # the first write. Phase C.3+ engines depend on these tables existing.
     init_db()
     logger.info("[LIFESPAN] Database tables verified / created.")
-    # If the operator signed in today already, hydrate BROKER from the
-    # stored access token so engines can place live orders without waiting
-    # for a fresh browser sign-in.
+    # If ANY user signed in today already, hydrate BROKER from the most
+    # recent stored token so engines can place live orders without waiting
+    # for a fresh browser sign-in. (Multi-user note: BROKER is a singleton;
+    # per-user engine isolation is a later phase.)
     try:
         from app import zerodha_auth
         db = get_db_session()
         try:
-            tok = zerodha_auth.today_token(db)
-            if tok:
+            pair = zerodha_auth.any_valid_today_token(db)
+            if pair:
+                uid, tok = pair
                 BROKER.connect(tok)
-                logger.info("[LIFESPAN] Broker connected from stored access token.")
+                logger.info("[LIFESPAN] Broker connected from stored token (user_id=%s).", uid)
             else:
-                logger.info("[LIFESPAN] No access token for today — broker idle until Sign in.")
+                logger.info("[LIFESPAN] No access token for today — broker idle until a user signs in.")
         finally:
             db.close()
     except Exception as exc:
@@ -149,6 +152,7 @@ app.add_middleware(
 )
 
 app.include_router(health_router, prefix="/api", tags=["Health"])
+app.include_router(user_router, prefix="/api/user", tags=["User"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(score_router, prefix="/api/score", tags=["Score"])

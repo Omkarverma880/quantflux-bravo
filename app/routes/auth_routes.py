@@ -1,21 +1,22 @@
 """
-Zerodha OAuth endpoints for Account B.
+Zerodha OAuth endpoints — per user.
 
-Flow
-----
-1. Browser hits ``GET /api/auth/login`` → 302 to Kite's consent screen.
-2. User authenticates on Kite → Kite redirects to ``KITE_REDIRECT_URL``
-   (must equal ``/api/auth/callback`` on this deployment).
-3. Callback exchanges ``request_token`` for an access token, writes the
-   ``zerodha_session`` row, sets the session cookie, connects ``BROKER``,
-   and returns an interstitial that sends the browser back to ``/``.
-4. ``/status`` tells the landing page whether to show "Sign in" or
-   "Signed in as <name>".
-5. ``POST /logout`` clears today's DB session + cookie + disconnects broker.
+Flow (now that bravo is multi-user):
+  1. Browser must be app-signed-in (session cookie set by /api/user/login).
+  2. ``GET /api/auth/login`` → 302 to Kite consent, with the user's id
+     encoded in ``redirect_params``.
+  3. Kite redirects back to ``/api/auth/callback?request_token=...
+     &redirect_params=user_id=X`` (Kite forwards our param back verbatim).
+  4. Callback resolves user_id (from the param, or the session as a
+     fallback), exchanges the token, upserts ``zerodha_session``,
+     reconnects BROKER (singleton — last writer wins for now).
+  5. ``/status`` and ``/logout`` are also per-user.
 """
 from __future__ import annotations
 
 import logging
+from typing import Optional
+from urllib.parse import parse_qs, unquote
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -30,25 +31,49 @@ logger = logging.getLogger("api.auth")
 
 
 @router.get("/login")
-def login(db: Session = Depends(get_db)):
-    """302 → Kite consent screen. Does not set the session cookie — that
-    happens in the callback once Kite confirms the user."""
+def login(request: Request, db: Session = Depends(get_db)):
+    """302 → Kite consent screen. Requires an app session cookie: without
+    it we don't know which user is signing in."""
+    uid = auth.current_user_id(request)
+    if not uid:
+        return JSONResponse(
+            {"error": "Not signed in. Register or log in first, then connect Zerodha."},
+            status_code=401,
+        )
     try:
-        return RedirectResponse(zerodha_auth.login_url(db), status_code=302)
+        return RedirectResponse(zerodha_auth.login_url(db, uid), status_code=302)
     except RuntimeError as exc:
-        # Misconfig — show the reason inline so the user can fix it in
-        # /settings (or Railway env vars as a fallback).
+        # Config gap — e.g. no API key saved for this user yet.
         return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+def _resolve_callback_user(request: Request) -> Optional[int]:
+    """Pick the user id for a callback request. Prefer the value Kite
+    forwarded in ``redirect_params``; fall back to the app session cookie
+    if that is missing."""
+    qp = request.query_params
+    direct = qp.get("user_id")
+    if direct:
+        try:
+            return int(direct)
+        except (TypeError, ValueError):
+            pass
+    raw = qp.get("redirect_params") or ""
+    for candidate in (raw, unquote(raw)):
+        if not candidate:
+            continue
+        try:
+            parsed = parse_qs(candidate)
+            if parsed.get("user_id"):
+                return int(parsed["user_id"][0])
+        except (TypeError, ValueError):
+            continue
+    # Last resort — the current session cookie.
+    return auth.current_user_id(request)
 
 
 @router.get("/callback")
 def callback(request: Request, db: Session = Depends(get_db)):
-    """Kite redirects here with ``?status=success&request_token=...``.
-
-    Query params are read from ``request`` so we don't shadow Python builtins
-    (``status``) and so unknown params (``redirect_params``, Kite extras)
-    don't trip FastAPI's signature validation.
-    """
     qp = request.query_params
     status_q = qp.get("status", "")
     request_token = qp.get("request_token", "")
@@ -60,21 +85,29 @@ def callback(request: Request, db: Session = Depends(get_db)):
             ok=False,
         ), status_code=400)
 
+    user_id = _resolve_callback_user(request)
+    if not user_id:
+        return HTMLResponse(_result_page(
+            heading="Login error",
+            body="Could not determine which account this callback is for. Please retry from the app.",
+            ok=False,
+        ), status_code=400)
+
     try:
-        result = zerodha_auth.complete_login(db, request_token)
+        result = zerodha_auth.complete_login(db, user_id, request_token)
     except Exception as exc:
-        logger.exception("callback: complete_login failed")
+        logger.exception("callback: complete_login failed for user_id=%s", user_id)
         return HTMLResponse(_result_page(
             heading="Login error",
             body=str(exc),
             ok=False,
         ), status_code=500)
 
-    auth.login_session(request)
+    # Make sure the browser's session matches the user we just logged in.
+    # (Covers the case where a user opens the Kite consent in one tab but
+    # lands here with a different app session active.)
+    auth.login_session(request, user_id)
 
-    # Best-effort broker connect. If this fails, the token is still stored
-    # (engines can connect on next tick / lifespan); surface a soft warning
-    # on the interstitial rather than failing the whole login.
     broker_ok = True
     broker_why = ""
     try:
@@ -93,35 +126,43 @@ def callback(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/status")
 def status(request: Request, db: Session = Depends(get_db)):
-    """Lightweight probe used by the landing page to swap the Sign in label."""
+    """Zerodha/broker status for the currently signed-in user."""
     uid = auth.current_user_id(request)
-    db_auth = zerodha_auth.is_authenticated(db)
+    if not uid:
+        return {
+            "cookie_set": False,
+            "authenticated": False,
+            "broker_connected": BROKER.is_connected(),
+            "profile": None,
+        }
+    db_auth = zerodha_auth.is_authenticated(db, uid)
     return {
-        "cookie_set": uid is not None,
-        "authenticated": bool(uid and db_auth),
+        "cookie_set": True,
+        "authenticated": bool(db_auth),
         "broker_connected": BROKER.is_connected(),
-        "profile": zerodha_auth.profile_summary(db),
+        "profile": zerodha_auth.profile_summary(db, uid),
     }
 
 
 @router.post("/logout")
 def logout(request: Request, db: Session = Depends(get_db)):
+    uid = auth.current_user_id(request)
+    if uid:
+        try:
+            zerodha_auth.logout(db, uid)
+        except Exception as exc:
+            logger.warning("zerodha logout: %s", exc)
+    # Only disconnect the shared BROKER if nobody else has a token today.
     try:
-        zerodha_auth.logout(db)
+        if not zerodha_auth.any_valid_today_token(db):
+            BROKER.disconnect()
     except Exception as exc:
-        logger.warning("logout: DB clear failed: %s", exc)
-    auth.logout_session(request)
-    try:
-        BROKER.disconnect()
-    except Exception as exc:
-        logger.warning("logout: broker.disconnect failed: %s", exc)
+        logger.warning("broker disconnect: %s", exc)
     return {"status": "logged_out"}
 
 
 # ── small HTML helper for the two interstitial responses ────────────────────
 def _result_page(*, heading: str, body: str, ok: bool) -> str:
-    """Minimal self-contained page served by the callback. Matches the
-    landing page's dark palette and auto-redirects on success."""
     accent = "#34e3a0" if ok else "#ff6470"
     redirect_js = (
         "<script>setTimeout(function(){location.href='/'}, 1200)</script>"

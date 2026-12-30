@@ -39,17 +39,29 @@ def _utcnow() -> datetime:
 
 
 class User(Base):
-    """One row per human operator. Single-operator for v1 — id == 1 always.
+    """One row per human operator. Multi-user as of Phase C.2+.
 
-    No password hash: authentication is Zerodha OAuth (Phase C.2). The
-    session cookie pins a browser to this row; Kite's own login is the
-    proof of identity.
+    Columns added in the multi-user cutover are **nullable** in the
+    schema so that the migration shim can ALTER TABLE on an existing
+    deployment without failing. The API layer enforces presence at
+    register time.
+
+    ``zerodha_user_id`` / ``zerodha_user_name`` are populated by Kite
+    after a successful OAuth — they identify Account B (or whichever
+    Zerodha account this user wires up), not this app.
     """
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
+    # App-level account (new in multi-user phase)
+    username = Column(String(50), unique=True, index=True)
+    email = Column(String(255), unique=True, index=True)
+    password_hash = Column(String(255))
+    full_name = Column(String(100))
+    is_onboarded = Column(Boolean, nullable=False, default=False)
+    # Kept for display before Zerodha name is known
     display_name = Column(String(80), nullable=False, default="operator")
-    # Populated by the OAuth callback once Account B signs in. Null until then.
+    # Populated by Kite after OAuth
     zerodha_user_id = Column(String(32))
     zerodha_user_name = Column(String(120))
     is_active = Column(Boolean, nullable=False, default=True)

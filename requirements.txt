@@ -15,6 +15,9 @@ itsdangerous==2.2.0
 # `cryptography` package is also a transitive dep of kiteconnect's
 # pyotp — pin it explicitly so we don't rely on that chain.
 cryptography>=42,<46
+# Password hashing for multi-user accounts. bcrypt 5 is the current line;
+# the ABI is stable across the 5.x range.
+bcrypt>=4.2,<6
 # Zerodha official SDK
 kiteconnect==5.0.1
 # Dev / test

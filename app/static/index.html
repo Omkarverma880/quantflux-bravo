@@ -54,28 +54,43 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
 </footer>
 </div>
 
-<!-- ─── Zerodha OAuth sign-in modal (fades in over the hero) ──────────────── -->
+<!-- ─── Sign In / Register modal (fades in over the Flow hero) ─────────── -->
 <style>
 .authm{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:24px;pointer-events:none}
 .authm.open{display:flex;pointer-events:auto}
 .authm[aria-hidden="false"] .authm-back{opacity:1}
 .authm[aria-hidden="false"] .authm-card{opacity:1;transform:translateY(0) scale(1)}
 .authm-back{position:absolute;inset:0;background:rgba(3,5,15,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .32s ease}
-.authm-card{position:relative;width:min(440px,92vw);padding:40px 34px 28px;border:1px solid var(--line);border-radius:22px;background:radial-gradient(130% 110% at 50% -10%,rgba(37,70,180,.28),transparent 55%),linear-gradient(180deg,rgba(10,16,38,.96),rgba(3,5,15,.96));box-shadow:0 30px 90px -20px rgba(0,0,0,.65),0 0 60px -22px #a78bfa66;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
+.authm-card{position:relative;width:min(460px,92vw);padding:36px 34px 24px;border:1px solid var(--line);border-radius:22px;background:radial-gradient(130% 110% at 50% -10%,rgba(37,70,180,.28),transparent 55%),linear-gradient(180deg,rgba(10,16,38,.96),rgba(3,5,15,.96));box-shadow:0 30px 90px -20px rgba(0,0,0,.65),0 0 60px -22px #a78bfa66;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
 .authm-eyebrow{text-align:center;font-size:11px;font-weight:600;letter-spacing:.42em;color:#7f8ab0;margin:0 0 10px}
-.authm-title{margin:0 0 8px;font-weight:800;font-size:30px;line-height:1.1;letter-spacing:-.025em;text-align:center;background:linear-gradient(90deg,#f3f7ff 10%,#dfe6ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.authm-sub{margin:0 0 26px;text-align:center;font-size:14px;color:var(--soft)}
-.authm-cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border:0;border-radius:16px;background:linear-gradient(90deg,#1d4ed8 0%,#0e7490 55%,#7c3aed 100%);color:#fff;font:600 15px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;text-decoration:none;cursor:pointer;transition:filter .18s,transform .08s;box-shadow:0 10px 30px -10px rgba(124,58,237,.6)}
+.authm-title{margin:0 0 8px;font-weight:800;font-size:28px;line-height:1.1;letter-spacing:-.025em;text-align:center;background:linear-gradient(90deg,#f3f7ff 10%,#dfe6ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.authm-sub{margin:0 0 20px;text-align:center;font-size:14px;color:var(--soft)}
+.authm-tabs{display:flex;padding:4px;margin:0 0 22px;border-radius:999px;background:rgba(3,5,15,.6);border:1px solid var(--line);gap:4px}
+.authm-tab{flex:1;min-height:40px;border:0;border-radius:999px;background:transparent;color:var(--soft);font:600 14px Inter,system-ui,sans-serif;cursor:pointer;transition:background .2s,color .2s}
+.authm-tab:hover{color:var(--ink)}
+.authm-tab.active{background:linear-gradient(90deg,#1d4ed8,#22d3ee);color:#fff;box-shadow:0 6px 20px -8px rgba(34,211,238,.6)}
+.authm-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.authm-row label{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--soft)}
+.authm-row .ip{position:relative}
+.authm-row input{width:100%;min-height:44px;padding:0 42px 0 14px;border-radius:12px;border:1px solid var(--line);background:rgba(3,5,15,.6);color:var(--ink);font:14px Inter,system-ui,sans-serif;outline:none;transition:border-color .15s}
+.authm-row input:focus{border-color:var(--hue)}
+.authm-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);background:transparent;border:0;color:var(--soft);padding:8px;cursor:pointer;border-radius:8px;font-size:14px}
+.authm-eye:hover{color:var(--ink)}
+.authm-cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:50px;margin-top:6px;border:0;border-radius:14px;background:linear-gradient(90deg,#1d4ed8 0%,#0e7490 55%,#7c3aed 100%);color:#fff;font:700 14px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;transition:filter .18s,transform .08s;box-shadow:0 10px 30px -12px rgba(124,58,237,.6)}
 .authm-cta:hover{filter:brightness(1.1)}
 .authm-cta:active{transform:scale(.98)}
+.authm-cta:disabled{opacity:.55;cursor:default;filter:none}
 .authm-cta .arrow{transition:transform .2s ease}
 .authm-cta:hover .arrow{transform:translateX(3px)}
-.authm-note{margin:22px 0 0;text-align:center;font-size:12px;color:#8a94b5;display:flex;align-items:center;justify-content:center;gap:8px}
+.authm-err{min-height:18px;margin:10px 0 2px;text-align:center;font-size:12.5px;color:#ff9fa8}
+.authm-note{margin:20px 0 0;text-align:center;font-size:12px;color:#8a94b5;display:flex;align-items:center;justify-content:center;gap:8px}
 .authm-note .dot{width:8px;height:8px;border-radius:50%;background:#34e3a0;box-shadow:0 0 10px #34e3a088}
-.authm-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;background:transparent;color:var(--soft);border:1px solid var(--line);cursor:pointer;font:400 20px/1 system-ui;display:grid;place-items:center;transition:color .2s,border-color .2s}
+.authm-close{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;background:transparent;color:var(--soft);border:1px solid var(--line);cursor:pointer;font:400 18px/1 system-ui;display:grid;place-items:center;transition:color .2s,border-color .2s}
 .authm-close:hover{color:var(--ink);border-color:var(--hue)}
 .sign.signed-in{background:linear-gradient(90deg,#166534,#15803d)}
-@media (prefers-reduced-motion:reduce){.authm-back,.authm-card{transition:none}}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.authm-back,.authm-card{transition:none}.spinner{animation:none}}
 </style>
 <div class="authm" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle" aria-hidden="true">
   <div class="authm-back" data-close></div>
@@ -83,46 +98,160 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
     <button class="authm-close" type="button" aria-label="Close" data-close>×</button>
     <p class="authm-eyebrow">ACCESS TERMINAL</p>
     <h2 class="authm-title" id="authTitle">Welcome back</h2>
-    <p class="authm-sub">Sign in to Account B's trading desk.</p>
-    <a class="authm-cta" href="/api/auth/login">
-      Continue with Zerodha <span class="arrow" aria-hidden="true">→</span>
-    </a>
-    <p class="authm-note"><span class="dot"></span> Secure session · Account B · single operator</p>
-    <p class="authm-note" style="margin-top:6px"><a href="/settings" style="color:#8aa0d9;text-decoration:none">Set / rotate Kite API credentials → Settings</a></p>
+    <p class="authm-sub" id="authSub">Sign in to your trading desk.</p>
+
+    <div class="authm-tabs" role="tablist">
+      <button class="authm-tab active" type="button" role="tab" data-mode="signin" id="tabSignin">Sign In</button>
+      <button class="authm-tab" type="button" role="tab" data-mode="register" id="tabRegister">Register</button>
+    </div>
+
+    <!-- Sign in form -->
+    <form id="signinForm">
+      <div class="authm-row">
+        <label for="siIdent">Username or email</label>
+        <div class="ip"><input id="siIdent" type="text" autocomplete="username" required></div>
+      </div>
+      <div class="authm-row">
+        <label for="siPw">Password</label>
+        <div class="ip">
+          <input id="siPw" type="password" autocomplete="current-password" required>
+          <button class="authm-eye" type="button" data-toggle="siPw" aria-label="Show password">👁</button>
+        </div>
+      </div>
+      <p class="authm-err" id="siErr"></p>
+      <button class="authm-cta" type="submit" id="siSubmit">Sign in <span class="arrow">→</span></button>
+    </form>
+
+    <!-- Register form -->
+    <form id="registerForm" style="display:none">
+      <div class="authm-row">
+        <label for="rgFull">Full name <span style="text-transform:none;letter-spacing:0;color:#6a7495">(optional)</span></label>
+        <div class="ip"><input id="rgFull" type="text" autocomplete="name"></div>
+      </div>
+      <div class="authm-row">
+        <label for="rgUser">Username</label>
+        <div class="ip"><input id="rgUser" type="text" autocomplete="username" required minlength="3" maxlength="50"></div>
+      </div>
+      <div class="authm-row">
+        <label for="rgEmail">Email</label>
+        <div class="ip"><input id="rgEmail" type="email" autocomplete="email" required></div>
+      </div>
+      <div class="authm-row">
+        <label for="rgPw">Password <span style="text-transform:none;letter-spacing:0;color:#6a7495">(min 6 chars)</span></label>
+        <div class="ip">
+          <input id="rgPw" type="password" autocomplete="new-password" required minlength="6">
+          <button class="authm-eye" type="button" data-toggle="rgPw" aria-label="Show password">👁</button>
+        </div>
+      </div>
+      <p class="authm-err" id="rgErr"></p>
+      <button class="authm-cta" type="submit" id="rgSubmit">Create account <span class="arrow">→</span></button>
+    </form>
+
+    <p class="authm-note"><span class="dot"></span> Secure session · Multi-user trading platform</p>
   </div>
 </div>
 <script>
-// Fade-in sign-in modal. Replaces the old direct-link to /api/auth/login so
-// the Zerodha OAuth kickoff feels native to the landing page.
+// Multi-user modal: username/password Sign In + Register. The WebGL Flow
+// hero behind stays untouched — we only fade the overlay in/out.
 (function(){
-  const modal = document.getElementById('authModal');
-  const btn = document.getElementById('signBtn');
-  let signedIn = false, profile = null;
-  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.addEventListener('keydown', esc); }
-  function close(){ modal.setAttribute('aria-hidden','true'); setTimeout(()=>modal.classList.remove('open'),320); document.removeEventListener('keydown', esc); }
-  function esc(e){ if(e.key==='Escape') close(); }
-  modal.addEventListener('click', e => { if (e.target && e.target.dataset && 'close' in e.target.dataset) close(); });
+  const $ = id => document.getElementById(id);
+  const modal = $('authModal'), btn = $('signBtn');
+  const siForm = $('signinForm'), rgForm = $('registerForm');
+  const tabSi = $('tabSignin'), tabRg = $('tabRegister');
+  let signedIn = false, user = null;
+
+  function openM(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.addEventListener('keydown', esc); setTimeout(()=>{(siForm.style.display!=='none'?$('siIdent'):$('rgUser')).focus()},80); }
+  function closeM(){ modal.setAttribute('aria-hidden','true'); setTimeout(()=>modal.classList.remove('open'),320); document.removeEventListener('keydown', esc); }
+  function esc(e){ if(e.key==='Escape') closeM(); }
+  modal.addEventListener('click', e => { if (e.target && e.target.dataset && 'close' in e.target.dataset) closeM(); });
+
+  function setMode(m){
+    const si = m === 'signin';
+    siForm.style.display = si ? '' : 'none';
+    rgForm.style.display = si ? 'none' : '';
+    tabSi.classList.toggle('active', si); tabRg.classList.toggle('active', !si);
+    tabSi.setAttribute('aria-selected', si); tabRg.setAttribute('aria-selected', !si);
+    $('authTitle').textContent = si ? 'Welcome back' : 'Create your desk';
+    $('authSub').textContent = si ? 'Sign in to your trading desk.' : 'Each account has its own Kite credentials and Zerodha session.';
+    $('siErr').textContent = ''; $('rgErr').textContent = '';
+  }
+  tabSi.addEventListener('click', () => setMode('signin'));
+  tabRg.addEventListener('click', () => setMode('register'));
+
+  // Show/hide password toggle (shared)
+  document.querySelectorAll('.authm-eye').forEach(b => b.addEventListener('click', () => {
+    const inp = $(b.dataset.toggle); inp.type = inp.type === 'password' ? 'text' : 'password';
+  }));
+
+  function setBusy(btnEl, label){ btnEl.disabled = true; btnEl.innerHTML = '<span class="spinner"></span> ' + label; }
+  function unBusy(btnEl, html){ btnEl.disabled = false; btnEl.innerHTML = html; }
+
+  async function postJSON(path, body){
+    const r = await fetch(path, {method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    let data = null; try { data = await r.json(); } catch(e){}
+    return {ok: r.ok, status: r.status, data};
+  }
+
+  siForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btnEl = $('siSubmit'), originalHTML = btnEl.innerHTML; setBusy(btnEl, 'Signing in…');
+    const r = await postJSON('/api/user/login', {identifier: $('siIdent').value.trim(), password: $('siPw').value});
+    unBusy(btnEl, originalHTML);
+    if (r.ok && r.data && r.data.ok) { onAuthed(r.data.user); }
+    else {
+      const msg = (r.data && (r.data.error || r.data.detail)) || 'Wrong username or password.';
+      $('siErr').textContent = msg;
+    }
+  });
+
+  rgForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btnEl = $('rgSubmit'), originalHTML = btnEl.innerHTML; setBusy(btnEl, 'Creating account…');
+    const r = await postJSON('/api/user/register', {
+      full_name: $('rgFull').value.trim(),
+      username: $('rgUser').value.trim(),
+      email: $('rgEmail').value.trim(),
+      password: $('rgPw').value,
+    });
+    unBusy(btnEl, originalHTML);
+    if (r.ok && r.data && r.data.ok) { onAuthed(r.data.user); }
+    else {
+      const msg = (r.data && (r.data.error || r.data.detail)) || 'Could not register.';
+      $('rgErr').textContent = msg;
+    }
+  });
+
+  function onAuthed(u){
+    signedIn = true; user = u;
+    paintPill();
+    closeM();
+    // Nudge the operator toward Settings → Kite creds so they can connect Zerodha.
+    const nudge = !u.zerodha_user_id;
+    if (nudge) setTimeout(() => { if (confirm('Welcome, ' + (u.full_name || u.username) + '!\n\nNext step: connect Account B to Zerodha. Open Settings now?')) location.href = '/settings'; }, 400);
+  }
+
+  function paintPill(){
+    if (!signedIn || !user) return;
+    const label = user.zerodha_user_name || user.full_name || user.username;
+    btn.textContent = label;
+    btn.classList.add('signed-in');
+    btn.title = 'Click to sign out';
+  }
+
   btn.addEventListener('click', () => {
     if (signedIn) {
-      if (confirm('Sign out of Account B?')) {
-        fetch('/api/auth/logout', {method:'POST', credentials:'same-origin'})
-          .finally(() => location.reload());
-      }
+      if (!confirm('Sign out?')) return;
+      fetch('/api/user/logout', {method:'POST', credentials:'same-origin'})
+        .finally(() => location.reload());
       return;
     }
-    open();
+    openM();
   });
-  // Probe auth status on load — swap the header pill if the operator is already in.
-  fetch('/api/auth/status', {credentials:'same-origin'})
+
+  // Probe current session on load — if already signed in, swap the pill.
+  fetch('/api/user/me', {credentials:'same-origin'})
     .then(r => r.ok ? r.json() : null)
-    .then(j => {
-      if (!j || !j.authenticated) return;
-      signedIn = true; profile = j.profile || null;
-      const name = (profile && (profile.zerodha_user_name || profile.zerodha_user_id)) || 'Signed in';
-      btn.textContent = name;
-      btn.classList.add('signed-in');
-      btn.title = 'Click to sign out';
-    })
+    .then(j => { if (j && j.signed_in && j.user) { signedIn = true; user = j.user; paintPill(); } })
     .catch(()=>{});
 })();
 </script>

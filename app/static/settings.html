@@ -12,9 +12,13 @@ html,body{height:100%}
 body{margin:0;min-height:100%;background:radial-gradient(70% 55% at 62% 78%,rgba(14,90,120,.26),transparent 70%),radial-gradient(60% 50% at 15% 0,rgba(37,70,180,.22),transparent 70%),var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
 a{color:#6aa6ff}
 .wrap{max-width:820px;margin:0 auto;padding:clamp(18px,3vw,36px)}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
 .brand{font-weight:800;font-size:clamp(20px,2.4vw,26px);letter-spacing:-.03em;background:linear-gradient(90deg,#6aa6ff,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent;text-decoration:none}
-.back{color:var(--soft);text-decoration:none;font-size:14px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;transition:color .15s,border-color .15s}
+.userpill{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:rgba(8,14,34,.6);font-size:13px;text-decoration:none}
+.userpill .ava{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#22d3ee);display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff}
+.userpill .logout{color:var(--soft);cursor:pointer;background:none;border:0;padding:0 2px;margin-left:4px;font-size:13px}
+.userpill .logout:hover{color:var(--bad)}
+.back{color:var(--soft);text-decoration:none;font-size:13px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;transition:color .15s,border-color .15s}
 .back:hover{color:var(--ink);border-color:var(--hue)}
 h1{margin:0 0 6px;font-size:clamp(26px,3.5vw,34px);font-weight:800;letter-spacing:-.02em}
 .sub{margin:0 0 24px;color:var(--soft);font-size:14px}
@@ -33,7 +37,7 @@ h1{margin:0 0 6px;font-size:clamp(26px,3.5vw,34px);font-weight:800;letter-spacin
 .copy{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:rgba(140,165,220,.14);border:0;color:var(--ink);padding:8px 12px;cursor:pointer;border-radius:8px;font-size:13px}
 .copy:hover{background:rgba(140,165,220,.24)}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-.btn{min-height:44px;padding:0 20px;border-radius:12px;border:0;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:filter .15s,transform .08s}
+.btn{min-height:44px;padding:0 20px;border-radius:12px;border:0;font:600 14px/1 Inter,system-ui,sans-serif;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:filter .15s,transform .08s;text-decoration:none}
 .btn-primary{background:linear-gradient(90deg,#1d4ed8,#0e7490,#7c3aed);color:#fff;box-shadow:0 10px 30px -14px rgba(124,58,237,.6)}
 .btn-primary:hover{filter:brightness(1.1)}
 .btn-primary:active{transform:scale(.98)}
@@ -62,57 +66,46 @@ h1{margin:0 0 6px;font-size:clamp(26px,3.5vw,34px);font-weight:800;letter-spacin
 .hidden{display:none !important}
 .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.locked-card{text-align:center;padding:44px 26px}
-.locked-card h2{display:block;justify-content:center;font-size:24px;margin-bottom:6px}
-.locked-card p{color:var(--soft);margin:0 auto 22px;max-width:360px;font-size:14px}
-.pin-row{max-width:320px;margin:0 auto}
+.gate-card{text-align:center;padding:44px 26px}
+.gate-card h2{display:block;justify-content:center;font-size:22px;margin-bottom:6px}
+.gate-card p{color:var(--soft);margin:0 auto 22px;max-width:380px;font-size:14px}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <a class="brand" href="/">quantflux-bravo</a>
-    <a class="back" href="/">← Back to landing</a>
+    <span style="flex:1"></span>
+    <a id="userPill" class="userpill hidden" href="#">
+      <span class="ava" id="userAva">?</span>
+      <span id="userName">—</span>
+      <button class="logout" type="button" id="logoutBtn" title="Sign out">⎋</button>
+    </a>
+    <a class="back" href="/">← Landing</a>
   </header>
 
   <h1>Settings</h1>
-  <p class="sub">Kite credentials live in Postgres (secret Fernet-encrypted). Rotating them here takes effect immediately — no redeploy.</p>
+  <p class="sub">Each account holds its own Kite credentials in Postgres (secret Fernet-encrypted). Rotating them here takes effect immediately — no redeploy.</p>
 
-  <!-- ─── Locked card: PIN entry ─────────────────────────────── -->
-  <section class="card locked-card hidden" id="lockedCard">
-    <h2><span class="k">◆</span> Unlock Settings</h2>
-    <p>Enter the <code>ADMIN_PIN</code> set on this deployment to edit Kite credentials.</p>
-    <form class="pin-row" id="pinForm">
-      <div class="row">
-        <label for="pin">PIN</label>
-        <div class="input-wrap">
-          <input id="pin" type="password" autocomplete="current-password" autofocus required>
-        </div>
-      </div>
-      <div class="actions" style="justify-content:center">
-        <button class="btn btn-primary" type="submit" id="pinSubmit">Unlock <span class="arrow">→</span></button>
-      </div>
-    </form>
+  <!-- ─── Gate card: not signed in ─────────────────────────────── -->
+  <section class="card gate-card hidden" id="gateCard">
+    <h2 style="color:var(--hue)"><span class="k">◆</span> Please sign in</h2>
+    <p>Settings is per-user. Sign in or register on the landing page, then come back here to set your Kite API credentials.</p>
+    <a class="btn btn-primary" href="/">Go to landing <span class="arrow">→</span></a>
   </section>
 
-  <!-- ─── Disabled card: ADMIN_PIN not set on Railway ─────────── -->
-  <section class="card locked-card hidden" id="disabledCard">
-    <h2 style="color:var(--bad)"><span class="k">◆</span> Settings Disabled</h2>
-    <p>No <code>ADMIN_PIN</code> is set on this deployment. Add it in <b>Railway → Variables</b> and redeploy, then reload this page.</p>
-  </section>
-
-  <!-- ─── Unlocked: Zerodha connection + Kite credentials ─────── -->
-  <div id="unlockedView" class="hidden">
+  <!-- ─── Signed-in view ────────────────────────────────────────── -->
+  <div id="mainView" class="hidden">
     <section class="card">
       <h2><span class="k">◆</span> Zerodha Connection</h2>
-      <p class="cap">Live status for Account B's Kite session.</p>
+      <p class="cap">Live status for your Kite session.</p>
       <div class="status" id="connStatus">
         <span class="dot"></span>
         <span class="text">Checking…</span>
       </div>
       <div class="actions" style="margin-top:14px">
-        <a class="btn btn-primary" href="/api/auth/login">Sign in with Zerodha <span class="arrow">→</span></a>
-        <button class="btn btn-ghost" id="signOutBtn" type="button">Sign out</button>
+        <a class="btn btn-primary" href="/api/auth/login">Connect Zerodha <span class="arrow">→</span></a>
+        <button class="btn btn-ghost" id="disconnectBtn" type="button">Disconnect Zerodha</button>
       </div>
     </section>
 
@@ -127,7 +120,7 @@ h1{margin:0 0 6px;font-size:clamp(26px,3.5vw,34px);font-weight:800;letter-spacin
         <div class="row">
           <label for="apiKey">API Key</label>
           <div class="input-wrap">
-            <input id="apiKey" type="text" autocomplete="off" placeholder="Enter Account B's Kite API key">
+            <input id="apiKey" type="text" autocomplete="off" placeholder="Enter your Kite API key">
           </div>
         </div>
 
@@ -150,11 +143,10 @@ h1{margin:0 0 6px;font-size:clamp(26px,3.5vw,34px);font-weight:800;letter-spacin
         <div class="actions">
           <button class="btn btn-primary" type="submit" id="saveBtn">Save Changes</button>
           <button class="btn btn-danger" type="button" id="clearBtn">Clear stored credentials</button>
-          <button class="btn btn-ghost" type="button" id="lockBtn" style="margin-left:auto">Lock Settings</button>
         </div>
       </form>
 
-      <p class="note">⚠ Copy the Redirect URL into your <a href="https://developers.kite.trade/apps" target="_blank" rel="noopener">Zerodha Kite Developer Console</a> for Account B — Zerodha rejects the callback unless the URL matches exactly.</p>
+      <p class="note">⚠ Copy the Redirect URL into your <a href="https://developers.kite.trade/apps" target="_blank" rel="noopener">Zerodha Kite Developer Console</a> — Zerodha rejects the callback unless the URL matches exactly.</p>
     </section>
   </div>
 </div>
@@ -176,20 +168,22 @@ const api = async (method, path, body) => {
   return {ok: r.ok, status: r.status, data};
 };
 
-// ── Boot: figure out which card to show ─────────────────────────────
 async function boot(){
-  const s = await api('GET', '/api/admin/status');
-  if (!s.ok) { toast('Server error', 'bad'); return; }
-  if (!s.data.enabled) { $('disabledCard').classList.remove('hidden'); return; }
-  if (!s.data.unlocked) { $('lockedCard').classList.remove('hidden'); return; }
-  showUnlocked();
-}
-
-async function showUnlocked(){
-  $('lockedCard').classList.add('hidden');
-  $('unlockedView').classList.remove('hidden');
+  const me = await api('GET', '/api/user/me');
+  if (!me.ok) { toast('Server error', 'bad'); return; }
+  if (!me.data.signed_in) { $('gateCard').classList.remove('hidden'); return; }
+  renderUserPill(me.data.user);
+  $('mainView').classList.remove('hidden');
   $('redirectUrl').value = location.origin + '/api/auth/callback';
   await Promise.all([loadConn(), loadCreds()]);
+}
+
+function renderUserPill(u){
+  const name = u.full_name || u.username;
+  const initial = (name || '?').trim().charAt(0).toUpperCase();
+  $('userAva').textContent = initial;
+  $('userName').textContent = name + (u.zerodha_user_id ? ' · ' + u.zerodha_user_id : '');
+  $('userPill').classList.remove('hidden');
 }
 
 async function loadConn(){
@@ -200,10 +194,10 @@ async function loadConn(){
   if (s.ok && s.data.authenticated) {
     el.classList.add('ok');
     const p = s.data.profile || {};
-    txt.textContent = `Connected · ${p.zerodha_user_name || p.zerodha_user_id || 'operator'} · broker ${s.data.broker_connected ? 'ready' : 'idle'}`;
+    txt.textContent = 'Connected · ' + (p.zerodha_user_name || p.zerodha_user_id || 'operator') + ' · broker ' + (s.data.broker_connected ? 'ready' : 'idle');
   } else {
     el.classList.add('warn');
-    txt.textContent = 'Not signed in. Click "Sign in with Zerodha" after setting credentials below.';
+    txt.textContent = 'Not connected. Save your Kite credentials below, then click "Connect Zerodha".';
   }
 }
 
@@ -214,7 +208,7 @@ async function loadCreds(){
     toast('Could not read credentials', 'bad'); return;
   }
   const d = s.data;
-  $('apiKey').placeholder = d.has_api_key ? ('Current: ' + d.api_key_masked) : 'Enter Account B\'s Kite API key';
+  $('apiKey').placeholder = d.has_api_key ? ('Current: ' + d.api_key_masked) : 'Enter your Kite API key';
   $('apiSecret').placeholder = d.has_secret ? 'Stored (enter new value to rotate)' : 'Enter new secret';
   const src = $('credSource');
   src.className = 'pill ' + (d.source === 'db' ? 'ok' : (d.source === 'env' ? 'warn' : 'bad'));
@@ -222,17 +216,6 @@ async function loadCreds(){
   $('credUpdated').textContent = d.updated_at ? new Date(d.updated_at).toLocaleString() : '—';
 }
 
-// ── PIN unlock ──────────────────────────────────────────────────────
-$('pinForm').addEventListener('submit', async e => {
-  e.preventDefault();
-  const btn = $('pinSubmit'); btn.disabled = true;
-  const r = await api('POST', '/api/admin/unlock', {pin: $('pin').value});
-  btn.disabled = false;
-  if (r.ok && r.data.unlocked) { toast('Unlocked', 'ok'); showUnlocked(); }
-  else { toast(r.data && r.data.detail ? r.data.detail : 'Wrong PIN', 'bad'); $('pin').focus(); $('pin').select(); }
-});
-
-// ── Credentials form ────────────────────────────────────────────────
 $('credsForm').addEventListener('submit', async e => {
   e.preventDefault();
   const body = {api_key: $('apiKey').value.trim()};
@@ -246,26 +229,28 @@ $('credsForm').addEventListener('submit', async e => {
     $('apiKey').value = ''; $('apiSecret').value = '';
     await loadCreds();
   } else {
-    toast(r.data && r.data.detail ? r.data.detail : 'Save failed', 'bad');
+    toast((r.data && (r.data.detail || r.data.error)) || 'Save failed', 'bad');
   }
 });
 
 $('clearBtn').addEventListener('click', async () => {
-  if (!confirm('Remove stored Kite credentials from the DB? Env-var fallback will still apply.')) return;
+  if (!confirm('Remove your stored Kite credentials from the DB? Env-var fallback (if any) will still apply.')) return;
   const r = await api('DELETE', '/api/admin/kite-credentials');
   if (r.ok) { toast('Cleared', 'ok'); loadCreds(); }
   else toast('Clear failed', 'bad');
 });
 
-$('lockBtn').addEventListener('click', async () => {
-  await api('POST', '/api/admin/lock');
-  location.reload();
-});
-
-$('signOutBtn').addEventListener('click', async () => {
-  if (!confirm('Sign out of Zerodha?')) return;
+$('disconnectBtn').addEventListener('click', async () => {
+  if (!confirm('Disconnect your Zerodha session?')) return;
   await api('POST', '/api/auth/logout');
   loadConn();
+});
+
+$('logoutBtn').addEventListener('click', async e => {
+  e.preventDefault(); e.stopPropagation();
+  if (!confirm('Sign out of the app?')) return;
+  await api('POST', '/api/user/logout');
+  location.href = '/';
 });
 
 $('toggleSecret').addEventListener('click', () => {

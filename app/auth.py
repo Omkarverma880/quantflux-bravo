@@ -1,12 +1,14 @@
 """
 Session-cookie helpers for quantflux-bravo.
 
-Single-operator app: the cookie just records that the browser has completed
-Zerodha OAuth for Account B. There is no username/password layer. Zerodha
-itself is the identity provider; this cookie is only "yes, this browser
-finished the OAuth dance".
+Multi-user as of the multi-user cutover: the session cookie stores the
+authenticated user's DB id. Backed by Starlette's ``SessionMiddleware``,
+signed with ``SECRET_KEY``.
 
-Backed by Starlette's ``SessionMiddleware``, signed with ``SECRET_KEY``.
+The old single-operator ``OPERATOR_USER_ID`` constant is kept here for
+backward compatibility — some boot-time helpers still use it as a
+"pick the first user" fallback when no browser session is available.
+It is NOT a trust boundary.
 """
 from __future__ import annotations
 
@@ -14,18 +16,20 @@ from typing import Optional
 
 from fastapi import HTTPException, Request, status
 
-# Keep this module decoupled from the DB — the DB's zerodha_session table
-# is the source of truth for "is today's token valid". The cookie only
-# says "this browser has authenticated at some point".
-OPERATOR_USER_ID = 1
+# Fallback user id used only by boot-time broker reconnect, when there
+# is no browser session to key off. Do not use for authorization.
+LEGACY_OPERATOR_USER_ID = 1
+OPERATOR_USER_ID = LEGACY_OPERATOR_USER_ID  # back-compat alias
 
 
-def login_session(request: Request) -> None:
-    request.session["user_id"] = OPERATOR_USER_ID
+def login_session(request: Request, user_id: int) -> None:
+    request.session["user_id"] = int(user_id)
 
 
 def logout_session(request: Request) -> None:
     request.session.pop("user_id", None)
+    # Also drop any legacy admin flag from the PIN-era settings gate.
+    request.session.pop("admin_unlocked", None)
 
 
 def current_user_id(request: Request) -> Optional[int]:
@@ -33,8 +37,9 @@ def current_user_id(request: Request) -> Optional[int]:
     return int(uid) if uid else None
 
 
-def require_login(request: Request) -> int:
-    """FastAPI dep. Use with ``user_id: int = Depends(require_login)``."""
+def require_user(request: Request) -> int:
+    """FastAPI dep. Use with ``user_id: int = Depends(require_user)``.
+    Returns the signed-in user's DB id, or 401."""
     uid = current_user_id(request)
     if not uid:
         raise HTTPException(
@@ -42,3 +47,8 @@ def require_login(request: Request) -> int:
             detail="not signed in",
         )
     return uid
+
+
+# Legacy alias — older routes imported this name. Keep it working so the
+# refactor doesn't ripple to every caller at once.
+require_login = require_user
