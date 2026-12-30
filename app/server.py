@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import config, engines
 from app import quantflux_client as api
+from app.db import init_db
 from app.routes.engines_routes import router as engines_router
 from app.routes.health_routes import router as health_router
 from app.routes.score_routes import router as score_router
@@ -74,6 +75,10 @@ def _log_outbound_ip() -> None:
 async def lifespan(_: FastAPI):
     logger.info("quantflux-bravo starting …")
     logger.info("config: %s", config.summary())
+    # DB first — if it's unreachable we want to crash loud at boot, not on
+    # the first write. Phase C.3+ engines depend on these tables existing.
+    init_db()
+    logger.info("[LIFESPAN] Database tables verified / created.")
     try:
         _log_outbound_ip()
     except Exception as exc:

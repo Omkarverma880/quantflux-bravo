@@ -1,0 +1,171 @@
+"""
+ORM models for quantflux-bravo.
+
+Phase C.1 ships the minimum needed for Account B to run with persistence:
+
+* ``users``                — one row per human operator (single-operator for v1).
+* ``zerodha_session``      — Account B access token + login date, per user.
+* ``watchlist_symbol``     — which equities are eligible for Auto Trade, with
+                             per-symbol paper/live opt-in flags.
+* ``auto_trade_position``  — one row per Auto Trade position; survives a
+                             restart (Phase C.3 wires the engine to it).
+* ``auto_trade_event``     — append-only audit trail per position.
+
+Reference patterns (read-only, do not import):
+  ``../quantflux/core/models.py`` (User, ZerodhaSession)
+  ``../quantflux/research/equity_autotrade/models.py``
+      (EquityAutoPosition, EquityAutoEvent, EquityAutoSymbolPref)
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
+
+from sqlalchemy import (
+    JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer,
+    String, Text, UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB as _PG_JSONB
+
+from app.db.base import Base
+
+# Use JSONB on Postgres (indexable, binary-packed) and fall back to generic
+# JSON on SQLite for local dev. The import of JSONB always succeeds; the
+# dialect-level fallback is what actually matters at CREATE TABLE time.
+JSONB = JSON().with_variant(_PG_JSONB(), "postgresql")
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class User(Base):
+    """One row per human operator. Single-operator for v1 — id == 1 always.
+
+    No password hash: authentication is Zerodha OAuth (Phase C.2). The
+    session cookie pins a browser to this row; Kite's own login is the
+    proof of identity.
+    """
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    display_name = Column(String(80), nullable=False, default="operator")
+    # Populated by the OAuth callback once Account B signs in. Null until then.
+    zerodha_user_id = Column(String(32))
+    zerodha_user_name = Column(String(120))
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
+class ZerodhaSession(Base):
+    """One row per (user, login_date). Access tokens expire daily on Kite,
+    so this table naturally grows one row per day the user signs in.
+
+    ``access_token`` is sensitive — Phase C.2 may wrap it in a Fernet layer
+    before writing (mirroring QuantFlux's ``core/auth.py``). Until then
+    treat column reads/writes as secret-equivalent: never log the value.
+    """
+    __tablename__ = "zerodha_session"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     nullable=False, index=True)
+    access_token = Column(Text, nullable=False)
+    login_date = Column(Date, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "login_date", name="uq_zs_user_date"),
+    )
+
+
+class WatchlistSymbol(Base):
+    """A symbol Auto Trade (and later engines) may act on. Both opt-in
+    flags default off; the user turns them on explicitly in the dashboard.
+    """
+    __tablename__ = "watchlist_symbol"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     nullable=False, index=True)
+    symbol = Column(String(32), nullable=False)
+    exchange = Column(String(8), nullable=False, default="NSE")
+    display_name = Column(String(120))
+    enabled = Column(Boolean, nullable=False, default=True)
+    paper_enabled = Column(Boolean, nullable=False, default=False)
+    live_enabled = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=_utcnow)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "symbol", "exchange", name="uq_wl_user_sym"),
+    )
+
+
+class AutoTradePosition(Base):
+    """One Auto Trade position. Lifecycle: PENDING → OPEN → CLOSED (or FAILED).
+
+    Field set mirrors ``EquityAutoPosition`` in the reference so Phase C.3
+    can port the engine state-machine with zero shape-translation.
+    """
+    __tablename__ = "auto_trade_position"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     nullable=False, index=True)
+    symbol = Column(String(32), nullable=False, index=True)
+    exchange = Column(String(8), nullable=False, default="NSE")
+    side = Column(String(4), nullable=False, default="BUY")
+
+    mode = Column(String(6), nullable=False, default="paper")      # paper | live
+    state = Column(String(12), nullable=False, default="PENDING")  # PENDING|OPEN|CLOSED|FAILED
+
+    signal_date = Column(Date, nullable=False)
+    signal_minute = Column(Integer, nullable=False)
+    signal_score = Column(Float)
+    signal_label = Column(String(20))
+
+    entry_price = Column(Float)
+    entry_qty = Column(Integer)
+    entry_capital = Column(Float)
+    entry_at = Column(DateTime)
+    entry_order_id = Column(String(48))
+    entry_tag = Column(String(32))
+
+    target_price = Column(Float)
+    stop_price = Column(Float)
+
+    exit_price = Column(Float)
+    exit_at = Column(DateTime)
+    exit_reason = Column(String(20))          # TARGET|STOP|SCORE|EOD|MANUAL|FAILED
+    exit_order_id = Column(String(48))
+    exit_tag = Column(String(32))
+
+    pnl_gross = Column(Float)
+    pnl_charges = Column(Float, default=0.0)
+    pnl_net = Column(Float)
+    pnl_pct = Column(Float)
+
+    note = Column(String(300))
+    config_snapshot = Column(JSONB, default=dict)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (
+        Index("ix_atp_user_date_state", "user_id", "signal_date", "state"),
+        Index("ix_atp_user_symbol_date", "user_id", "symbol", "signal_date"),
+    )
+
+
+class AutoTradeEvent(Base):
+    """Append-only per-position log. One row per state transition
+    (OPENED_PAPER, OPENED_LIVE, ENTRY_FAILED, CLOSED, …).
+    """
+    __tablename__ = "auto_trade_event"
+
+    id = Column(Integer, primary_key=True, index=True)
+    position_id = Column(Integer,
+                         ForeignKey("auto_trade_position.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    at = Column(DateTime, nullable=False, default=_utcnow)
+    what = Column(String(24), nullable=False)
+    detail = Column(JSONB, default=dict)
