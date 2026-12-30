@@ -158,16 +158,7 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
     </div>
 
     <nav class="side" aria-label="Primary">
-      <a class="nav-item" href="/">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/></svg>
-        Landing
-      </a>
-      <div class="sec-label">Account</div>
-      <a class="nav-item active" href="/settings" aria-current="page">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Settings
-        <span class="chev">›</span>
-      </a>
+      <div class="sec-label">Workspace</div>
       <a class="nav-item" href="/dashboard">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
         Dashboard
@@ -177,13 +168,28 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
         Trades
         <span class="chev" style="font-size:9.5px;letter-spacing:.14em">SOON</span>
       </a>
+      <div class="sec-label">Account</div>
+      <a class="nav-item active" href="/settings" aria-current="page">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Settings
+        <span class="chev">›</span>
+      </a>
     </nav>
 
     <div class="dock">
-      <div class="zerodha-pill off" id="dockZer">
-        <span class="d"></span>
-        <span class="lbl">ZERODHA</span>
-        <span class="nm" id="dockZerNm">—</span>
+      <div class="zerodha-pill off" id="dockZer" title="Zerodha session"
+           style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:rgba(3,5,15,.5);border:1px solid var(--line);font-size:12.5px;margin-bottom:10px">
+        <span class="d" style="width:8px;height:8px;border-radius:50%;flex:none;background:var(--warn);box-shadow:0 0 10px var(--warn)"></span>
+        <span style="font-weight:700;letter-spacing:.14em;font-size:10.5px;color:var(--mute);flex:none">ZERODHA</span>
+        <span id="dockZerNm" style="color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0">offline</span>
+        <a id="zRefresh" href="/api/auth/login" title="Refresh / connect Zerodha"
+           style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--mute);border:1px solid transparent;text-decoration:none">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </a>
+        <button id="zLogout" type="button" title="Sign out of Zerodha"
+           style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--mute);background:transparent;border:1px solid transparent;cursor:pointer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+        </button>
       </div>
       <div class="user-card">
         <span class="ava" id="dockAva">?</span>
@@ -449,6 +455,14 @@ $('dockLogout').addEventListener('click', async e => {
   if (!confirm('Sign out of the app?')) return;
   await api('POST', '/api/user/logout');
   location.href = '/';
+});
+
+// Sidebar Zerodha logout mirrors the big Disconnect button but stays in the dock.
+$('zLogout').addEventListener('click', async () => {
+  if (!confirm('Sign out of Zerodha (your app session stays active)?')) return;
+  const r = await api('POST', '/api/auth/logout');
+  if (r.ok) { toast('Zerodha session cleared'); loadConn(); }
+  else toast('Could not disconnect', 'bad');
 });
 
 document.querySelectorAll('.eye').forEach(b => b.addEventListener('click', () => {

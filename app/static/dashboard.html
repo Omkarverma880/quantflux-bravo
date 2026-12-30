@@ -48,12 +48,16 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
 .nav-item.disabled:hover{background:transparent;color:var(--soft)}
 
 .dock{border-top:1px solid var(--line);padding:12px}
-.zerodha-pill{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:rgba(3,5,15,.5);border:1px solid var(--line);font-size:12.5px;margin-bottom:10px}
+.zerodha-pill{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:rgba(3,5,15,.5);border:1px solid var(--line);font-size:12.5px;margin-bottom:10px}
 .zerodha-pill .d{width:8px;height:8px;border-radius:50%;flex:none}
 .zerodha-pill.on .d{background:var(--bull);box-shadow:0 0 10px var(--bull)}
 .zerodha-pill.off .d{background:var(--neutral);box-shadow:0 0 10px var(--neutral)}
-.zerodha-pill .lbl{font-weight:700;letter-spacing:.14em;font-size:10.5px;color:var(--mute)}
-.zerodha-pill .nm{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zerodha-pill .lbl{font-weight:700;letter-spacing:.14em;font-size:10.5px;color:var(--mute);flex:none}
+.zerodha-pill .nm{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.zerodha-pill .zact{display:flex;gap:4px;flex:none}
+.zerodha-pill .zact .mini{width:26px;height:26px;border-radius:8px;background:transparent;color:var(--mute);border:1px solid transparent;cursor:pointer;display:grid;place-items:center;transition:color .15s,background .15s,border-color .15s}
+.zerodha-pill .zact .mini:hover{color:var(--ink);background:rgba(140,165,220,.1);border-color:var(--line)}
+.zerodha-pill .zact .mini.danger:hover{color:var(--bear);border-color:rgba(255,100,112,.3)}
 .user-card{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;background:rgba(3,5,15,.5);border:1px solid var(--line)}
 .ava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#1d4ed8,#22d3ee);display:grid;place-items:center;font-weight:800;color:#fff;font-size:13px;flex:none}
 .user-meta{flex:1;min-width:0;line-height:1.25}
@@ -92,10 +96,12 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
 .tile.bull .v{color:var(--bull)} .tile.bear .v{color:var(--bear)} .tile.neutral .v{color:var(--neutral)}
 .tile .accent{position:absolute;inset:auto 0 0 0;height:3px;background:linear-gradient(90deg,transparent,var(--hue),transparent);opacity:.7}
 
-/* Big score panel */
-.row2{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-bottom:22px}
-@media (max-width:1100px){.row2{grid-template-columns:1fr}}
-.card{border:1px solid var(--line-strong);border-radius:18px;background:var(--card);padding:22px 24px;box-shadow:0 30px 60px -40px rgba(0,0,0,.6)}
+.card{border:1px solid var(--line-strong);border-radius:18px;background:var(--card);padding:22px 24px;box-shadow:0 30px 60px -40px rgba(0,0,0,.6);margin-bottom:22px}
+/* Index switcher tabs on top of the big score panel */
+.ix-tabs{display:flex;gap:4px;padding:4px;margin:0 0 18px;border-radius:999px;background:rgba(3,5,15,.5);border:1px solid var(--line);width:fit-content}
+.ix-tab{min-height:34px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--soft);font:600 12.5px Inter,system-ui,sans-serif;letter-spacing:.06em;cursor:pointer;transition:background .18s,color .18s}
+.ix-tab:hover{color:var(--ink)}
+.ix-tab.active{background:linear-gradient(90deg,#1d4ed8,#22d3ee);color:#fff;box-shadow:0 6px 20px -8px rgba(34,211,238,.6)}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .card-head h2{margin:0;font-size:16px;font-weight:700;letter-spacing:-.01em}
 .card-head .meta{font-size:12px;color:var(--mute)}
@@ -189,10 +195,6 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
       <a class="brand-text" href="/">quantflux-bravo</a>
     </div>
     <nav class="side" aria-label="Primary">
-      <a class="nav-item" href="/">
-        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12l9-9 9 9"/><path d="M5 10v10h14V10"/></svg>
-        Landing
-      </a>
       <div class="sec-label">Workspace</div>
       <a class="nav-item active" href="/dashboard" aria-current="page">
         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>
@@ -211,10 +213,18 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
       </a>
     </nav>
     <div class="dock">
-      <div class="zerodha-pill off" id="dockZer">
+      <div class="zerodha-pill off" id="dockZer" title="Zerodha session">
         <span class="d"></span>
         <span class="lbl">ZERODHA</span>
         <span class="nm" id="dockZerNm">offline</span>
+        <div class="zact">
+          <a class="mini" id="zRefresh" href="/api/auth/login" title="Refresh / connect Zerodha session" aria-label="Refresh Zerodha">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </a>
+          <button class="mini danger" id="zLogout" type="button" title="Sign out of Zerodha" aria-label="Sign out of Zerodha">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+          </button>
+        </div>
       </div>
       <div class="user-card">
         <span class="ava" id="dockAva">?</span>
@@ -253,7 +263,7 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
       <!-- Stat tile row -->
       <div class="tiles">
         <div class="tile neutral" id="tileScore">
-          <div class="k">OI Bias Score · NIFTY</div>
+          <div class="k" id="scTileK">OI Bias Score · NIFTY</div>
           <div class="v" id="scVal"><span class="sk"></span></div>
           <div class="u" id="scAsOf">—</div>
           <span class="accent"></span>
@@ -278,49 +288,37 @@ nav.side{flex:1;overflow-y:auto;padding:14px 10px;display:flex;flex-direction:co
         </div>
       </div>
 
-      <!-- OI score panel + Zerodha card -->
-      <div class="row2">
-        <section class="card">
-          <div class="card-head">
-            <h2>OI Bias — <span id="scIndex">NIFTY</span></h2>
-            <span class="meta" id="scTime">—</span>
-          </div>
-          <div class="score-hero">
-            <div class="score-big neutral" id="scHero"><span class="sk" style="min-width:3em"></span></div>
-            <span class="score-label neutral" id="scPill">—</span>
-          </div>
-          <div class="bias-band" title="Bearish ← Neutral → Bullish">
-            <div class="fill" id="scFill" style="width:50%"></div>
-            <div class="needle" id="scNeedle" style="left:calc(50% - 1.5px)"></div>
-          </div>
-          <div class="bias-legend"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
-          <div class="kv-list" style="margin-top:22px">
-            <div class="kv"><span class="k">PCR OI</span><span class="v" id="scPcr">—</span></div>
-            <div class="kv"><span class="k">Max Pain</span><span class="v" id="scMp">—</span></div>
-            <div class="kv"><span class="k">ATM Straddle</span><span class="v" id="scStr">—</span></div>
-            <div class="kv"><span class="k">ATM IV</span><span class="v" id="scIv">—</span></div>
-            <div class="kv"><span class="k">Expiry</span><span class="v" id="scExp">—</span></div>
-            <div class="kv"><span class="k">DTE</span><span class="v" id="scDte">—</span></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-head">
-            <h2>Zerodha Session</h2>
-            <span class="meta" id="zState">—</span>
-          </div>
-          <div class="zcard-body">
-            <div class="line"><span class="k">Name</span><span class="v" id="zName">—</span></div>
-            <div class="line"><span class="k">User ID</span><span class="v" id="zUid">—</span></div>
-            <div class="line"><span class="k">Broker</span><span class="v">ZERODHA</span></div>
-            <div class="line"><span class="k">App account</span><span class="v" id="zApp">—</span></div>
-          </div>
-          <div class="zactions">
-            <a class="btn btn-primary" href="/api/auth/login">Connect / Refresh →</a>
-            <a class="btn btn-ghost" href="/settings">Settings</a>
-          </div>
-        </section>
-      </div>
+      <!-- OI score panel — full width, with index switcher -->
+      <section class="card">
+        <div class="ix-tabs" role="tablist" id="ixTabs">
+          <button class="ix-tab active" data-ix="NIFTY" role="tab" aria-selected="true">NIFTY</button>
+          <button class="ix-tab" data-ix="SENSEX" role="tab" aria-selected="false">SENSEX</button>
+          <button class="ix-tab" data-ix="BANKNIFTY" role="tab" aria-selected="false">BANKNIFTY</button>
+        </div>
+        <div class="card-head">
+          <h2>OI Bias — <span id="scIndex">NIFTY</span></h2>
+          <span class="meta" id="scTime">—</span>
+        </div>
+        <div class="score-hero">
+          <div class="score-big neutral" id="scHero"><span class="sk" style="min-width:3em"></span></div>
+          <span class="score-label neutral" id="scPill">—</span>
+        </div>
+        <div class="bias-band" title="Bearish ← Neutral → Bullish">
+          <div class="fill" id="scFill" style="width:50%"></div>
+          <div class="needle" id="scNeedle" style="left:calc(50% - 1.5px)"></div>
+        </div>
+        <div class="bias-legend"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
+        <div class="kv-list" style="margin-top:22px">
+          <div class="kv"><span class="k">Spot</span><span class="v" id="scSpot">—</span></div>
+          <div class="kv"><span class="k">PCR OI</span><span class="v" id="scPcr">—</span></div>
+          <div class="kv"><span class="k">Max Pain</span><span class="v" id="scMp">—</span></div>
+          <div class="kv"><span class="k">ATM Straddle</span><span class="v" id="scStr">—</span></div>
+          <div class="kv"><span class="k">ATM IV</span><span class="v" id="scIv">—</span></div>
+          <div class="kv"><span class="k">Expiry</span><span class="v" id="scExp">—</span></div>
+          <div class="kv"><span class="k">DTE</span><span class="v" id="scDte">—</span></div>
+          <div class="kv"><span class="k">Upstream</span><span class="v" id="scLive">—</span></div>
+        </div>
+      </section>
 
       <!-- Engines + placeholders -->
       <div class="row3">
@@ -380,6 +378,7 @@ function biasClass(score, label){
 }
 
 let CURRENT_USER = null;
+let CURRENT_INDEX = 'NIFTY';
 
 async function boot(){
   const me = await api('GET', '/api/user/me');
@@ -389,10 +388,28 @@ async function boot(){
   $('shell').classList.remove('hidden');
   paintDock(CURRENT_USER);
   paintGreeting(CURRENT_USER);
-  await Promise.all([loadZer(), loadEngines(), loadScore('NIFTY'), loadTicker()]);
-  // Polling cadences — upstream tape updates ~once a minute so 30s is plenty.
-  setInterval(() => { loadScore('NIFTY'); loadTicker(); }, 30_000);
+  wireIndexTabs();
+  await Promise.all([loadZer(), loadEngines(), loadScore(CURRENT_INDEX), loadTicker()]);
+  // Upstream tape updates ~once a minute, so 30s polling is plenty.
+  setInterval(() => { loadScore(CURRENT_INDEX); loadTicker(); }, 30_000);
   setInterval(() => { loadZer(); loadEngines(); }, 15_000);
+}
+
+function wireIndexTabs(){
+  document.querySelectorAll('#ixTabs .ix-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const ix = btn.dataset.ix;
+      if (ix === CURRENT_INDEX) return;
+      CURRENT_INDEX = ix;
+      document.querySelectorAll('#ixTabs .ix-tab').forEach(b => {
+        const on = b.dataset.ix === ix;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on);
+      });
+      $('scTileK').textContent = 'OI Bias Score · ' + ix;
+      loadScore(ix);
+    });
+  });
 }
 
 function initial(s){ return (s || '?').trim().charAt(0).toUpperCase(); }
@@ -422,16 +439,14 @@ async function loadZer(){
   const broker = d.broker_connected;
   const p = d.profile || {};
 
-  // Dock
+  // Sidebar dock — compact Zerodha chip with action icons on the right.
   const dz = $('dockZer');
   dz.classList.toggle('on', conn); dz.classList.toggle('off', !conn);
-  $('dockZerNm').textContent = conn ? (p.zerodha_user_name || p.zerodha_user_id || 'connected') : 'offline';
-
-  // Zerodha card
-  $('zState').textContent = conn ? 'Active today' : 'No session today';
-  $('zName').textContent = p.zerodha_user_name || '—';
-  $('zUid').textContent = p.zerodha_user_id || '—';
-  $('zApp').textContent = (CURRENT_USER && (CURRENT_USER.full_name || CURRENT_USER.username)) || '—';
+  $('dockZerNm').textContent = conn
+    ? ((p.zerodha_user_name || p.zerodha_user_id || 'connected') +
+       (p.zerodha_user_id && p.zerodha_user_name ? ' · ' + p.zerodha_user_id : ''))
+    : 'offline';
+  $('zRefresh').title = conn ? 'Refresh Zerodha session' : 'Connect Zerodha';
 
   // Broker tile
   const bt = $('tileBroker');
@@ -488,13 +503,16 @@ async function loadScore(index){
   $('scFill').style.width = pct + '%';
   $('scNeedle').style.left = 'calc(' + pct + '% - 1.5px)';
   // KV list
+  $('scSpot').textContent = fmt.n(d.spot);
   $('scPcr').textContent = fmt.n(d.pcr_oi);
   $('scMp').textContent = fmt.n(d.max_pain);
   $('scStr').textContent = fmt.n(d.straddle);
   $('scIv').textContent = d.atm_iv !== undefined && d.atm_iv !== null ? Number(d.atm_iv).toFixed(1) + '%' : '—';
   $('scExp').textContent = d.expiry || '—';
   $('scDte').textContent = (d.dte !== undefined && d.dte !== null) ? (d.dte + 'd') : '—';
-  // Tile mirror
+  $('scLive').textContent = live ? 'Live' : 'Last recorded';
+  // Tile mirror — relabel for selected index too
+  $('scTileK').textContent = 'OI Bias Score · ' + index;
   const t = $('tileScore'); t.className = 'tile ' + cls;
   $('scVal').textContent = fmt.score(d.score);
   $('scAsOf').textContent = d.label || cls;
@@ -539,6 +557,14 @@ $('dockLogout').addEventListener('click', async e => {
   if (!confirm('Sign out of the app?')) return;
   await api('POST', '/api/user/logout');
   location.href = '/';
+});
+// Sidebar Zerodha refresh is a plain link to /api/auth/login — browser nav
+// is fine. Logout (disconnect) needs a POST + toast.
+$('zLogout').addEventListener('click', async () => {
+  if (!confirm('Sign out of Zerodha (your app session stays active)?')) return;
+  const r = await api('POST', '/api/auth/logout');
+  if (r.ok) { toast('Zerodha session cleared'); loadZer(); }
+  else toast('Could not disconnect', 'bad');
 });
 
 boot();
