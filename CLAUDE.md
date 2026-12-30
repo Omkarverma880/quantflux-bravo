@@ -146,8 +146,11 @@ suggesting any code change.
 - Do not add a bias-tape writer. QuantFlux writes the tape; this app only reads.
 - Do not import `research.oi_lab` or any QuantFlux module here. The two repos
   share NOTHING except the HTTP contract.
-- Do not add any dashboard that duplicates QuantFlux's Dashboard — this app's
-  UI is minimal, only for monitoring its own engines.
+- ~~Do not add any dashboard that duplicates QuantFlux's Dashboard~~ —
+  superseded 2026-12-30: the operator asked for a QuantFlux-shaped dashboard
+  in bravo, served at `/dashboard`. It shows Zerodha session, engine chips,
+  OI bias score (fetched via the public API, NOT recomputed) and placeholder
+  slots for positions/trades. Score-computing code still never ships here.
 
 ## Related
 

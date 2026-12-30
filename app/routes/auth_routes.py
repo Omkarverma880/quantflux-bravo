@@ -164,8 +164,10 @@ def logout(request: Request, db: Session = Depends(get_db)):
 # ── small HTML helper for the two interstitial responses ────────────────────
 def _result_page(*, heading: str, body: str, ok: bool) -> str:
     accent = "#34e3a0" if ok else "#ff6470"
+    # After a successful OAuth land the operator in the signed-in app view
+    # (/dashboard), not the marketing landing (/).
     redirect_js = (
-        "<script>setTimeout(function(){location.href='/'}, 1200)</script>"
+        "<script>setTimeout(function(){location.href='/dashboard'}, 1200)</script>"
         if ok else ""
     )
     return f"""<!doctype html>

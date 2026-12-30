@@ -172,6 +172,10 @@ if STATIC_DIR.exists():
     @app.get("/settings")
     def settings_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "settings.html")
+
+    @app.get("/dashboard")
+    def dashboard_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "dashboard.html")
 else:
     @app.get("/")
     def root() -> dict:
