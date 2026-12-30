@@ -27,18 +27,22 @@ canvas:active{cursor:grabbing}
 .ui a,.ui button{pointer-events:auto}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .brand{font-weight:800;font-size:clamp(20px,2.4vw,26px);letter-spacing:-.03em;background:linear-gradient(90deg,#6aa6ff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
-.sign{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:22px;background:linear-gradient(90deg,#1d4ed8,#0e7490);color:#fff;font-weight:600;text-decoration:none}
-.sign:hover{filter:brightness(1.15)}
+.signed-pill{display:none;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;background:linear-gradient(90deg,#166534,#15803d);color:#fff;font-weight:600;font-size:13.5px;text-decoration:none;cursor:pointer;border:0}
+.signed-pill.show{display:inline-flex}
+.signed-pill:hover{filter:brightness(1.1)}
 h1{margin:0;font-weight:800;font-size:clamp(32px,5.4vw,52px);line-height:1.05;letter-spacing:-.035em;max-width:11em;text-wrap:balance}
 #say{margin:12px 0 0;max-width:34em;color:var(--soft);min-height:3em;text-shadow:0 0 10px var(--bg)}
 #say b{color:var(--hue);font-weight:600}
 @media(min-width:900px){.copy{align-self:start;max-width:440px;padding-top:9vh}}
 @media(max-height:520px){#say{display:none}h1{font-size:28px}.ui{gap:8px}}
+/* On wide screens, keep the copy block out of the auth card's zone so they never overlap. */
+@media(min-width:1200px){.copy{max-width:560px}}
 </style>
 <div class="ui">
 <header>
   <span class="brand">quantflux-bravo</span>
-  <button class="sign" id="signBtn" type="button" aria-haspopup="dialog" aria-controls="authModal">Sign in</button>
+  <!-- When signed in (brief, before auto-redirect) show a green pill. Hidden by default. -->
+  <button class="signed-pill" id="signedPill" type="button" title="Open dashboard">—</button>
 </header>
 <div class="copy">
   <h1>Automated market trading</h1>
@@ -54,14 +58,21 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
 </footer>
 </div>
 
-<!-- ─── Sign In / Register modal (fades in over the Flow hero) ─────────── -->
+<!-- ─── Sign In / Register panel — right-anchored, always visible when
+     the operator is not signed in. The Flow WebGL stays untouched; the
+     panel sits above it with a soft gradient so the form is legible. ─── -->
 <style>
-.authm{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:24px;pointer-events:none}
-.authm.open{display:flex;pointer-events:auto}
-.authm[aria-hidden="false"] .authm-back{opacity:1}
-.authm[aria-hidden="false"] .authm-card{opacity:1;transform:translateY(0) scale(1)}
-.authm-back{position:absolute;inset:0;background:rgba(3,5,15,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .32s ease}
-.authm-card{position:relative;width:min(460px,92vw);padding:36px 34px 24px;border:1px solid var(--line);border-radius:22px;background:radial-gradient(130% 110% at 50% -10%,rgba(37,70,180,.28),transparent 55%),linear-gradient(180deg,rgba(10,16,38,.96),rgba(3,5,15,.96));box-shadow:0 30px 90px -20px rgba(0,0,0,.65),0 0 60px -22px #a78bfa66;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
+.authm{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:20;display:flex;align-items:center;justify-content:center;padding:clamp(20px,3vw,40px) clamp(20px,3vw,40px) clamp(20px,3vw,40px) 0;opacity:0;pointer-events:none;transform:translateX(16px);transition:opacity .4s ease,transform .4s cubic-bezier(.2,.8,.2,1)}
+.authm.show{opacity:1;pointer-events:auto;transform:translateX(0)}
+/* A soft vignette behind the panel so the Flow particles don't fight the text. */
+.authm::before{content:"";position:absolute;inset:0;background:radial-gradient(70% 85% at 110% 50%,rgba(3,5,15,.82),rgba(3,5,15,.4) 60%,transparent 90%);pointer-events:none;z-index:-1}
+.authm-card{position:relative;width:100%;max-width:400px;padding:34px 30px 22px;border:1px solid var(--line);border-radius:22px;background:radial-gradient(130% 110% at 50% -10%,rgba(37,70,180,.28),transparent 55%),linear-gradient(180deg,rgba(10,16,38,.94),rgba(3,5,15,.94));box-shadow:0 30px 90px -20px rgba(0,0,0,.65),0 0 60px -22px #a78bfa66}
+/* Narrow screens: let the panel fill the width rather than hug the right edge. */
+@media (max-width:720px){
+  .authm{position:fixed;inset:auto 0 0 0;width:100%;height:auto;padding:16px;align-items:flex-end}
+  .authm::before{background:linear-gradient(180deg,transparent,rgba(3,5,15,.9) 30%)}
+  .authm-card{max-width:none}
+}
 .authm-eyebrow{text-align:center;font-size:11px;font-weight:600;letter-spacing:.42em;color:#7f8ab0;margin:0 0 10px}
 .authm-title{margin:0 0 8px;font-weight:800;font-size:28px;line-height:1.1;letter-spacing:-.025em;text-align:center;background:linear-gradient(90deg,#f3f7ff 10%,#dfe6ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .authm-sub{margin:0 0 20px;text-align:center;font-size:14px;color:var(--soft)}
@@ -85,17 +96,12 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
 .authm-err{min-height:18px;margin:10px 0 2px;text-align:center;font-size:12.5px;color:#ff9fa8}
 .authm-note{margin:20px 0 0;text-align:center;font-size:12px;color:#8a94b5;display:flex;align-items:center;justify-content:center;gap:8px}
 .authm-note .dot{width:8px;height:8px;border-radius:50%;background:#34e3a0;box-shadow:0 0 10px #34e3a088}
-.authm-close{position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;background:transparent;color:var(--soft);border:1px solid var(--line);cursor:pointer;font:400 18px/1 system-ui;display:grid;place-items:center;transition:color .2s,border-color .2s}
-.authm-close:hover{color:var(--ink);border-color:var(--hue)}
-.sign.signed-in{background:linear-gradient(90deg,#166534,#15803d)}
 .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.authm-back,.authm-card{transition:none}.spinner{animation:none}}
+@media (prefers-reduced-motion:reduce){.authm,.authm-card{transition:none}.spinner{animation:none}}
 </style>
-<div class="authm" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle" aria-hidden="true">
-  <div class="authm-back" data-close></div>
+<div class="authm" id="authPanel" role="region" aria-labelledby="authTitle">
   <div class="authm-card">
-    <button class="authm-close" type="button" aria-label="Close" data-close>×</button>
     <p class="authm-eyebrow">ACCESS TERMINAL</p>
     <h2 class="authm-title" id="authTitle">Welcome back</h2>
     <p class="authm-sub" id="authSub">Sign in to your trading desk.</p>
@@ -151,19 +157,20 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
   </div>
 </div>
 <script>
-// Multi-user modal: username/password Sign In + Register. The WebGL Flow
-// hero behind stays untouched — we only fade the overlay in/out.
+// Landing behavior:
+//   1. On load: ask /api/user/me. If signed in → bounce to /dashboard; the
+//      landing is never the final destination for an authenticated user.
+//   2. If NOT signed in: show the right-anchored Sign In / Register panel
+//      (always visible, no modal to open). The Flow WebGL stays untouched.
+//   3. On successful login/register → location.href = '/dashboard'.
 (function(){
   const $ = id => document.getElementById(id);
-  const modal = $('authModal'), btn = $('signBtn');
+  const panel = $('authPanel');
+  const pill = $('signedPill');
   const siForm = $('signinForm'), rgForm = $('registerForm');
   const tabSi = $('tabSignin'), tabRg = $('tabRegister');
-  let signedIn = false, user = null;
 
-  function openM(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.addEventListener('keydown', esc); setTimeout(()=>{(siForm.style.display!=='none'?$('siIdent'):$('rgUser')).focus()},80); }
-  function closeM(){ modal.setAttribute('aria-hidden','true'); setTimeout(()=>modal.classList.remove('open'),320); document.removeEventListener('keydown', esc); }
-  function esc(e){ if(e.key==='Escape') closeM(); }
-  modal.addEventListener('click', e => { if (e.target && e.target.dataset && 'close' in e.target.dataset) closeM(); });
+  function showPanel(){ panel.classList.add('show'); setTimeout(() => $('siIdent').focus({preventScroll:true}), 160); }
 
   function setMode(m){
     const si = m === 'signin';
@@ -196,12 +203,9 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
     e.preventDefault();
     const btnEl = $('siSubmit'), originalHTML = btnEl.innerHTML; setBusy(btnEl, 'Signing in…');
     const r = await postJSON('/api/user/login', {identifier: $('siIdent').value.trim(), password: $('siPw').value});
+    if (r.ok && r.data && r.data.ok) { location.replace('/dashboard'); return; }
     unBusy(btnEl, originalHTML);
-    if (r.ok && r.data && r.data.ok) { onAuthed(r.data.user); }
-    else {
-      const msg = (r.data && (r.data.error || r.data.detail)) || 'Wrong username or password.';
-      $('siErr').textContent = msg;
-    }
+    $('siErr').textContent = (r.data && (r.data.error || r.data.detail)) || 'Wrong username or password.';
   });
 
   rgForm.addEventListener('submit', async e => {
@@ -213,46 +217,30 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
       email: $('rgEmail').value.trim(),
       password: $('rgPw').value,
     });
+    if (r.ok && r.data && r.data.ok) { location.replace('/dashboard'); return; }
     unBusy(btnEl, originalHTML);
-    if (r.ok && r.data && r.data.ok) { onAuthed(r.data.user); }
-    else {
-      const msg = (r.data && (r.data.error || r.data.detail)) || 'Could not register.';
-      $('rgErr').textContent = msg;
-    }
+    $('rgErr').textContent = (r.data && (r.data.error || r.data.detail)) || 'Could not register.';
   });
 
-  function onAuthed(u){
-    signedIn = true; user = u;
-    paintPill();
-    closeM();
-    // Nudge the operator toward Settings → Kite creds so they can connect Zerodha.
-    const nudge = !u.zerodha_user_id;
-    if (nudge) setTimeout(() => { if (confirm('Welcome, ' + (u.full_name || u.username) + '!\n\nNext step: connect Account B to Zerodha. Open Settings now?')) location.href = '/settings'; }, 400);
-  }
+  // Header pill, only used in the (brief) window where the user visits /
+  // while signed in and the redirect hasn't fired yet, or if JS redirect fails.
+  pill.addEventListener('click', () => { location.href = '/dashboard'; });
 
-  function paintPill(){
-    if (!signedIn || !user) return;
-    const label = user.zerodha_user_name || user.full_name || user.username;
-    btn.textContent = label;
-    btn.classList.add('signed-in');
-    btn.title = 'Click to sign out';
-  }
-
-  btn.addEventListener('click', () => {
-    if (signedIn) {
-      if (!confirm('Sign out?')) return;
-      fetch('/api/user/logout', {method:'POST', credentials:'same-origin'})
-        .finally(() => location.reload());
-      return;
-    }
-    openM();
-  });
-
-  // Probe current session on load — if already signed in, swap the pill.
+  // Decide what to show on load.
   fetch('/api/user/me', {credentials:'same-origin'})
     .then(r => r.ok ? r.json() : null)
-    .then(j => { if (j && j.signed_in && j.user) { signedIn = true; user = j.user; paintPill(); } })
-    .catch(()=>{});
+    .then(j => {
+      if (j && j.signed_in && j.user) {
+        // Already authenticated — the landing is not the dashboard. Bounce.
+        const name = j.user.full_name || j.user.username;
+        pill.textContent = 'Open dashboard — ' + name + ' →';
+        pill.classList.add('show');
+        location.replace('/dashboard');
+        return;
+      }
+      showPanel();
+    })
+    .catch(() => showPanel());
 })();
 </script>
 
