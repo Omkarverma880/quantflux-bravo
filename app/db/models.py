@@ -1,27 +1,12 @@
 """
-ORM models for quantflux-bravo.
-
-Phase C.1 ships the minimum needed for Account B to run with persistence:
-
-* ``users``                — one row per human operator (single-operator for v1).
-* ``zerodha_session``      — Account B access token + login date, per user.
-* ``watchlist_symbol``     — which equities are eligible for Auto Trade, with
-                             per-symbol paper/live opt-in flags.
-* ``auto_trade_position``  — one row per Auto Trade position; survives a
-                             restart (Phase C.3 wires the engine to it).
-* ``auto_trade_event``     — append-only audit trail per position.
-
-Reference patterns (read-only, do not import):
-  ``../quantflux/core/models.py`` (User, ZerodhaSession)
-  ``../quantflux/research/equity_autotrade/models.py``
-      (EquityAutoPosition, EquityAutoEvent, EquityAutoSymbolPref)
+ORM models for quantflux-bravo. The Scalper and ORB tables live with their engines.
 """
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer,
+    JSON, BigInteger, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer,
     String, Text, UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB as _PG_JSONB
@@ -110,29 +95,6 @@ class ZerodhaSession(Base):
     )
 
 
-class WatchlistSymbol(Base):
-    """A symbol Auto Trade (and later engines) may act on. Both opt-in
-    flags default off; the user turns them on explicitly in the dashboard.
-    """
-    __tablename__ = "watchlist_symbol"
-
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
-                     nullable=False, index=True)
-    symbol = Column(String(32), nullable=False)
-    exchange = Column(String(8), nullable=False, default="NSE")
-    display_name = Column(String(120))
-    enabled = Column(Boolean, nullable=False, default=True)
-    paper_enabled = Column(Boolean, nullable=False, default=False)
-    live_enabled = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, nullable=False, default=_utcnow)
-    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
-
-    __table_args__ = (
-        UniqueConstraint("user_id", "symbol", "exchange", name="uq_wl_user_sym"),
-    )
-
-
 class OrderHistory(Base):
     """Every Zerodha order seen for a user. Kite forgets orders overnight, so
     this table is the only source for lifetime analytics."""
@@ -161,70 +123,119 @@ class OrderHistory(Base):
     )
 
 
-class AutoTradePosition(Base):
-    """One Auto Trade position. Lifecycle: PENDING → OPEN → CLOSED (or FAILED).
+class StrategyConfig(Base):
+    """Each engine's settings for each user."""
+    __tablename__ = "strategy_configs"
 
-    Field set mirrors ``EquityAutoPosition`` in the reference so Phase C.3
-    can port the engine state-machine with zero shape-translation.
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    strategy_name = Column(String(100), nullable=False)
+    config = Column(JSONB, nullable=False, default=dict)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    __table_args__ = (UniqueConstraint("user_id", "strategy_name"),)
+
+
+class OIBiasTick(Base):
+    """One minute of QuantFlux's score, copied from its public API."""
+    __tablename__ = "oi_bias_tick"
+
+    id = Column(Integer, primary_key=True)
+    index_key = Column(String(16), nullable=False)
+    trading_date = Column(Date, nullable=False)
+    minute = Column(Integer, nullable=False)  # minutes from midnight, IST
+    score = Column(Float)
+    label = Column(String(24))
+    spot = Column(Float)
+    spot_change_pct = Column(Float)
+    pcr_oi = Column(Float)
+    max_pain = Column(Float)
+    straddle = Column(Float)
+    atm_iv = Column(Float)
+    expiry = Column(Date)
+    dte = Column(Integer)
+
+    __table_args__ = (UniqueConstraint("index_key", "trading_date", "minute", name="uq_oi_bias_tick_slot"),)
+
+
+class OIAutoPosition(Base):
+    """One automatic option position opened from the OI Lab bias score.
+
+    Positions are held across days (BTST until the target fills or the contract expires), so
+    every piece of state lives here rather than in memory: a restart, a reconnect or a crash
+    re-reads this table and carries on exactly where it stopped.
+
+    ``(user_id, index_key, side, signal_date)`` is unique. That is the rule "one call and one
+    put per index per day" enforced by the database itself, so no amount of loop re-entry or
+    duplicate ticks can open a second position for the same side on the same day. A failed or
+    rejected attempt reuses the same row and counts in ``entry_attempts``.
+
+    ``mode`` is frozen at entry. Switching the desk from paper to live does not turn earlier
+    paper positions into live ones — they keep being managed as paper until they close.
+
+    ``events`` is an append-only audit trail: every order id, every GTT id, every status the
+    broker reported and every decision taken, with the time it happened.
     """
-    __tablename__ = "auto_trade_position"
+    __tablename__ = "oi_auto_position"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
-                     nullable=False, index=True)
-    symbol = Column(String(32), nullable=False, index=True)
-    exchange = Column(String(8), nullable=False, default="NSE")
-    side = Column(String(4), nullable=False, default="BUY")
-
-    mode = Column(String(6), nullable=False, default="paper")      # paper | live
-    state = Column(String(12), nullable=False, default="PENDING")  # PENDING|OPEN|CLOSED|FAILED
-
+    user_id = Column(Integer, nullable=False)
+    index_key = Column(String(16), nullable=False)          # NIFTY | SENSEX
+    side = Column(String(2), nullable=False)                # CE | PE
     signal_date = Column(Date, nullable=False)
-    signal_minute = Column(Integer, nullable=False)
+    mode = Column(String(8), nullable=False, default="paper")
+    # PENDING_ENTRY → OPEN → (EXIT_PENDING) → CLOSED, or FAILED if no fill ever happened
+    state = Column(String(20), nullable=False, default="PENDING_ENTRY")
+
+    signal_minute = Column(Integer)
     signal_score = Column(Float)
-    signal_label = Column(String(20))
+    signal_spot = Column(Float)
 
-    entry_price = Column(Float)
-    entry_qty = Column(Integer)
-    entry_capital = Column(Float)
-    entry_at = Column(DateTime)
-    entry_order_id = Column(String(48))
-    entry_tag = Column(String(32))
+    tradingsymbol = Column(String(40))
+    exchange = Column(String(8))
+    instrument_token = Column(BigInteger)
+    strike = Column(Float)
+    expiry = Column(Date)
+    lot_size = Column(Integer)
+    lots = Column(Integer)
+    qty = Column(Integer)
 
+    entry_tag = Column(String(20))                          # Kite order tag, for recovery
+    entry_order_id = Column(String(40))
+    entry_attempts = Column(Integer, default=0)
+    entry_placed_at = Column(DateTime)
+    entry_price = Column(Float)                             # average FILL price, never LTP
+    entry_time = Column(DateTime)
+
+    target_multiple = Column(Float)
     target_price = Column(Float)
-    stop_price = Column(Float)
+    stop_price = Column(Float)                              # None = no stop loss
+    # the target / stop rule in force when the position was opened, so a later settings
+    # change never moves the exits of a position that is already open
+    exit_spec = Column(JSONB)
+    gtt_id = Column(String(40))
+    gtt_status = Column(String(20))
 
+    exit_order_id = Column(String(40))
+    exit_placed_at = Column(DateTime)
     exit_price = Column(Float)
-    exit_at = Column(DateTime)
-    exit_reason = Column(String(20))          # TARGET|STOP|SCORE|EOD|MANUAL|FAILED
-    exit_order_id = Column(String(48))
-    exit_tag = Column(String(32))
+    exit_time = Column(DateTime)
+    exit_reason = Column(String(24))                        # TARGET | STOP | EXPIRY | MANUAL | EXTERNAL | EXPIRED
 
-    pnl_gross = Column(Float)
-    pnl_charges = Column(Float, default=0.0)
-    pnl_net = Column(Float)
-    pnl_pct = Column(Float)
+    realised_pnl = Column(Float)
+    ltp = Column(Float)
+    ltp_at = Column(DateTime)
+    peak_price = Column(Float)                              # highest premium seen since entry
 
-    note = Column(String(300))
-    config_snapshot = Column(JSONB, default=dict)
-    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
+    needs_attention = Column(Boolean, default=False)
+    attention = Column(Text)
+    events = Column(JSONB, default=list)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     __table_args__ = (
-        Index("ix_atp_user_date_state", "user_id", "signal_date", "state"),
-        Index("ix_atp_user_symbol_date", "user_id", "symbol", "signal_date"),
+        UniqueConstraint("user_id", "index_key", "side", "signal_date",
+                         name="uq_oi_auto_one_side_per_day"),
+        Index("idx_oi_auto_user_state", "user_id", "state"),
     )
-
-
-class AutoTradeEvent(Base):
-    """Append-only per-position log. One row per state transition
-    (OPENED_PAPER, OPENED_LIVE, ENTRY_FAILED, CLOSED, …).
-    """
-    __tablename__ = "auto_trade_event"
-
-    id = Column(Integer, primary_key=True, index=True)
-    position_id = Column(Integer,
-                         ForeignKey("auto_trade_position.id", ondelete="CASCADE"),
-                         nullable=False, index=True)
-    at = Column(DateTime, nullable=False, default=_utcnow)
-    what = Column(String(24), nullable=False)
-    detail = Column(JSONB, default=dict)

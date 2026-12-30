@@ -16,6 +16,12 @@ async function request(path, options = {}) {
   return res.json();
 }
 
+const post = (path, body = {}) => request(path, { method: 'POST', body: JSON.stringify(body) });
+
+const AUTO = '/index-strategy/oi-lab/autotrade';
+const SCALPER = '/index-strategy/oi-lab/scalper';
+const ORB = '/index-strategy/gap-score-orb';
+
 export const api = {
   getMe: () => request('/user/me'),
   appLogout: () => request('/user/logout', { method: 'POST' }),
@@ -36,6 +42,33 @@ export const api = {
   getScore: (index) => request(`/score/latest?index=${index}`),
   getScoreDay: (index) => request(`/score/day?index=${index}&timeframe=1`),
   getEngines: () => request('/engines/status'),
+
+  oiAutoDesk: () => request(`${AUTO}/desk`),
+  oiAutoConfig: (updates) => post(`${AUTO}/config`, { updates }),
+  oiAutoPositions: (day) => request(`${AUTO}/positions${day ? `?day=${day}` : ''}`),
+  oiAutoSquareoff: (id) => post(`${AUTO}/positions/${id}/squareoff`),
+  oiAutoUpdateExits: (id, body) => post(`${AUTO}/positions/${id}/exits`, body),
+
+  scalperDesk: () => request(`${SCALPER}/desk`),
+  scalperConfig: () => request(`${SCALPER}/config`),
+  scalperSaveConfig: (updates) => post(`${SCALPER}/config`, { updates }),
+  scalperResetConfig: () => post(`${SCALPER}/config/reset`),
+  scalperLedger: (p) => request(`${SCALPER}/ledger?${new URLSearchParams(p)}`),
+  scalperAnalytics: (p) => request(`${SCALPER}/analytics?${new URLSearchParams(p)}`),
+  scalperRejected: (p) => request(`${SCALPER}/rejected?${new URLSearchParams(p)}`),
+  scalperClear: (body) => post(`${SCALPER}/clear`, body),
+  scalperLedgerDownload: async (kind, p) => {
+    const res = await fetch(`/api${SCALPER}/ledger.${kind}?${new URLSearchParams(p)}`);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    return res.blob();
+  },
+
+  gsoDesk: () => request(`${ORB}/desk`),
+  gsoConfigSave: (updates) => post(`${ORB}/config`, { updates }),
+  gsoSessions: (p) => request(`${ORB}/sessions?${new URLSearchParams(p)}`),
+  gsoTrades: (p) => request(`${ORB}/trades?${new URLSearchParams(p)}`),
+  gsoSquareoff: (id) => post(`${ORB}/trade/${id}/squareoff`),
+  gsoResetSession: (index) => post(`${ORB}/session/${index}/reset`),
 };
 
 export function openZerodhaLogin() {

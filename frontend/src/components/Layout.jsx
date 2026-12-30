@@ -358,11 +358,12 @@ export default function Layout() {
           ) : (
             /* Expanded: one continuous account card + a slim collapse bar */
             <>
-              <div className="rounded-xl border border-surface-3 bg-gradient-to-br from-surface-2/70 to-surface-1 overflow-hidden
+              {/* No overflow-hidden here: it would clip the theme picker popover. */}
+              <div className="rounded-xl border border-surface-3 bg-gradient-to-br from-surface-2/70 to-surface-1
                               shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
                 {/* Zerodha broker strip — status chip when connected, CTA when not */}
                 {auth.authenticated ? (
-                  <div className="flex items-center gap-2 px-3 py-1.5 bg-surface-2/60 border-b border-surface-3">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-t-xl bg-surface-2/60 border-b border-surface-3">
                     <span className="relative flex items-center justify-center">
                       <span className="w-1.5 h-1.5 rounded-full bg-green-400" />
                       <span className="absolute w-1.5 h-1.5 rounded-full bg-green-400 animate-ping opacity-60" />
@@ -397,7 +398,7 @@ export default function Layout() {
                   <button
                     onClick={handleLogin}
                     aria-label="Login to Zerodha"
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-t-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium
                                transition-colors border-b border-surface-3"
                   >
                     <LogIn className="w-3.5 h-3.5" />

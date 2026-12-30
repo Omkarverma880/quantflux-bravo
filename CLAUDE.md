@@ -36,7 +36,7 @@ on a **second Zerodha account** (Account B).
 | broker = Account B's Kite API                        | broker = Account A's Kite API               |
 | runs Auto Trade / Scalper / ORB                      | runs OI Lab + 20+ other strategies          |
 | writes to **its own** Postgres                       | writes to **its own** Postgres              |
-| has **no OI Lab, no bias-tape writer**               | owns OI Lab + bias-tape writer              |
+| mirrors the score tape, never computes it            | owns OI Lab + bias-tape writer              |
 | talks to QuantFlux only over HTTPS                   | does not know this app exists               |
 
 **Never port the score-computing code into this app.** If you think you need to,
@@ -101,18 +101,21 @@ app/
 ├── routes/
 │   ├── health_routes.py   GET /api/health
 │   ├── score_routes.py    GET /api/score/latest → proxies to QuantFlux
-│   └── engines_routes.py  status / start / stop for each engine (stub)
+│   ├── engines_routes.py  GET /api/engines/status
+│   └── {oi_autotrade,scalper,gap_score_orb}_routes.py   GENERATED copies
 ├── engines/
-│   ├── base.py            Engine protocol: tick(score) -> list[Action]
-│   ├── auto_trade.py      score-based intraday engine (STUB)
-│   ├── scalper.py         scalp engine (STUB)
-│   └── orb.py             opening-range breakout (STUB)
+│   ├── oi_autotrade/ scalper/ gap_score_orb/ indices.py  GENERATED copies, never hand-edit
+│   ├── runner.py          schedules the engines and the tape, 09:15-15:30
+│   ├── bias_tape.py       copies QuantFlux's minute scores into Postgres B
+│   └── host.py market_store.py   what the copies expect from QuantFlux's core
 └── static/
     └── index.html         public landing + sign-in (WebGL hero)
 
 frontend/                  React app for every signed-in page. Components, themes and
                            analytics are COPIED from ../quantflux/frontend (user approved).
                            Build: cd frontend && npm ci && npm run build (Docker does this)
+
+scripts/sync_engines.py       regenerates the engine copies from ../quantflux (reads only)
 
 docs/
 ├── architecture.md              why two apps, data flow, deployment
@@ -137,22 +140,23 @@ suggesting any code change.
 
 | Task                                                 | Where it lives                                 |
 |------------------------------------------------------|------------------------------------------------|
-| Port a new engine from QuantFlux                     | `app/engines/<name>.py` (new file)             |
+| Change an engine rule                                | **QuantFlux repo**, then `scripts/sync_engines.py` |
 | Change how we fetch the score                        | `app/quantflux_client.py`                      |
 | Add a new endpoint to the public API                 | **QuantFlux repo**, then update the contract   |
 | Change Account B broker behaviour                    | `app/broker.py`                                |
 | Change what the landing shows                        | `app/static/index.html`                        |
 | Change any signed-in page                            | `frontend/src/`                                |
-| Add a new engine's schedule/trigger                  | `app/server.py` background loop                |
+| Change engine scheduling                             | `app/engines/runner.py`                        |
 
 ## What NOT to do
 
 - Do not create a `research/` folder here that mirrors QuantFlux's — engines
   live in `app/engines/`. QuantFlux's `research/` is reserved for the
   score-computing code; this app has none of that.
-- Do not add a bias-tape writer. QuantFlux writes the tape; this app only reads.
-- Do not import `research.oi_lab` or any QuantFlux module here. The two repos
-  share NOTHING except the HTTP contract.
+- Do not compute scores for the tape. `bias_tape.py` only copies QuantFlux's published minutes.
+- Do not import any QuantFlux module at runtime. Engine code is copied by
+  `scripts/sync_engines.py`; live data comes only through the HTTP contract.
+- Do not add a kill switch, risk fence or daily trade cap (user's decision, 2026-12-30).
 - ~~Do not add any dashboard that duplicates QuantFlux's Dashboard~~ —
   superseded 2026-12-30: the operator asked for a QuantFlux-shaped dashboard
   in bravo, served at `/dashboard`. It shows Zerodha session, engine chips,
@@ -164,6 +168,6 @@ suggesting any code change.
 - Upstream: QuantFlux at `../quantflux/` on this disk (and on GitHub)
 - Upstream public-API source: `../quantflux/docs/public-api.md`
 - Upstream reference engines (for porting):
-  - Auto Trade → `../quantflux/research/equity_autotrade/`
+  - Auto Trade → `../quantflux/research/oi_autotrade/`
   - Scalper   → `../quantflux/research/scalper/`
   - ORB       → `../quantflux/research/gap_score_orb/`

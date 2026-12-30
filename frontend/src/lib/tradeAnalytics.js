@@ -69,6 +69,7 @@ export const computeDaySummary = (orders) => {
 // history is the array returned by api.strategy1TradeHistory() — newest first.
 export const computeHistoryAnalytics = (history) => {
   let days = 0, filled = 0, buyVal = 0, sellVal = 0, winDays = 0, lossDays = 0;
+  // Best is the biggest winning day, worst the biggest losing day; null when there is none.
   let bestDay = null, worstDay = null, totalPnl = 0;
   const perDay = [];
   for (const d of (history || [])) {
@@ -82,8 +83,8 @@ export const computeHistoryAnalytics = (history) => {
     if (s.pnl > 0) winDays += 1;
     else if (s.pnl < 0) lossDays += 1;
     perDay.push({ date: d.date, pnl: s.pnl, filledCount: s.filledCount });
-    if (!bestDay || s.pnl > bestDay.pnl) bestDay = { date: d.date, pnl: s.pnl };
-    if (!worstDay || s.pnl < worstDay.pnl) worstDay = { date: d.date, pnl: s.pnl };
+    if (s.pnl > (bestDay?.pnl ?? 0)) bestDay = { date: d.date, pnl: s.pnl };
+    if (s.pnl < (worstDay?.pnl ?? 0)) worstDay = { date: d.date, pnl: s.pnl };
   }
   const winRate = days > 0 ? (winDays / days) * 100 : null;
   const avgDayPnl = days > 0 ? totalPnl / days : null;

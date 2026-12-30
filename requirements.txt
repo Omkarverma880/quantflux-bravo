@@ -18,6 +18,9 @@ cryptography>=42,<46
 # Password hashing for multi-user accounts. bcrypt 5 is the current line;
 # the ABI is stable across the 5.x range.
 bcrypt>=4.2,<6
+# Used by the ORB engine and the engine routes
+pandas>=2.2,<3
+numpy>=1.26,<3
 # Zerodha official SDK
 kiteconnect==5.0.1
 # Dev / test

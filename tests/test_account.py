@@ -7,15 +7,10 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from kiteconnect import exceptions as kite_exc
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import account, auth, zerodha_auth
-from app.broker import BROKER
 from app.db import get_db, models
-from app.db.base import Base
 from app.routes import account_routes, admin_routes, auth_routes, engines_routes
 
 
@@ -38,23 +33,12 @@ class FakeKite:
         return {"NFO:NIFTYCE": {"last_price": 112.0}}
 
     def orders(self):
-        return [order("1", "BUY", 100), order("2", "SELL", 120)]
+        return [order("1", "BUY", 100), order("2", "SELL", 120), order("3", "BUY", 0, status="CANCELLED")]
 
 
 def order(oid, side, price, status="COMPLETE", when=None):
     return {"order_id": oid, "tradingsymbol": "NIFTYCE", "exchange": "NFO", "transaction_type": side,
             "quantity": 50, "average_price": price, "status": status, "order_timestamp": when or datetime.now()}
-
-
-@pytest.fixture
-def db():
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
-    session = sessionmaker(bind=engine)()
-    session.add_all([models.User(id=1, username="one"), models.User(id=2, username="two")])
-    session.commit()
-    yield session
-    session.close()
 
 
 @pytest.fixture
@@ -87,7 +71,7 @@ def test_summary_marks_open_positions_to_market_and_keeps_realised(db, kite):
     assert s["account"]["used"] == 92577.0
     assert s["positions_count"] == 1
     assert s["total_pnl"] == 1000 + 2 * 50 - 300
-    assert s["orders_today"] == 2
+    assert s["orders_today"] == 2  # completed only
 
 
 def test_failed_section_is_none_not_zero(db, kite, monkeypatch):
@@ -126,7 +110,7 @@ def test_stale_open_orders_expire_and_days_are_newest_first(db):
 def test_account_and_engine_routes_need_sign_in(client):
     assert client.get("/account/summary").status_code == 401
     assert client.get("/account/history").status_code == 401
-    assert client.post("/engines/auto_trade/start").status_code == 401
+    assert client.get("/engines/status").status_code == 401
 
 
 def test_blank_api_key_does_not_erase_saved_key(client, db):
@@ -136,15 +120,14 @@ def test_blank_api_key_does_not_erase_saved_key(client, db):
     assert zerodha_auth._resolve_creds(db, 1) == ("KEY123", "s2")
 
 
-def test_callback_uses_cookie_user_and_connects_with_saved_key(client, db, monkeypatch):
+def test_callback_uses_cookie_user_not_the_url(client, db, monkeypatch):
     seen = {}
     monkeypatch.setattr(zerodha_auth, "complete_login",
                         lambda db, uid, token: seen.update(uid=uid) or {"access_token": "tok", "zerodha_user_name": "<b>x</b>"})
-    monkeypatch.setattr(BROKER, "connect", lambda token, api_key: seen.update(token=token, api_key=api_key))
     url = "/auth/callback?status=success&request_token=r&user_id=2&redirect_params=user_id%3D2"
     assert client.get(url).status_code == 400
     client.post("/test-login/1")
     client.put("/admin/kite-credentials", json={"api_key": "KEY123", "api_secret": "s"})
     page = client.get(url)
     assert page.status_code == 200 and "<b>x</b>" not in page.text
-    assert seen == {"uid": 1, "token": "tok", "api_key": "KEY123"}
+    assert seen == {"uid": 1}

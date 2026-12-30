@@ -283,8 +283,8 @@ export default function TradeHistory() {
       if (s.pnl > 0) winDays += 1;
       else if (s.pnl < 0) lossDays += 1;
       perDay.push({ date: d.date, pnl: s.pnl });
-      if (!bestDay || s.pnl > bestDay.pnl) bestDay = { date: d.date, pnl: s.pnl };
-      if (!worstDay || s.pnl < worstDay.pnl) worstDay = { date: d.date, pnl: s.pnl };
+      if (s.pnl > (bestDay?.pnl ?? 0)) bestDay = { date: d.date, pnl: s.pnl };
+      if (s.pnl < (worstDay?.pnl ?? 0)) worstDay = { date: d.date, pnl: s.pnl };
     }
     const winRate = days > 0 ? (winDays / days) * 100 : null;
     // Advanced analytics
@@ -437,7 +437,7 @@ export default function TradeHistory() {
               <div className="mono text-sm font-bold text-red-400">
                 {analytics.worstDay ? `₹${analytics.worstDay.pnl.toLocaleString('en-IN', { maximumFractionDigits: 0 })}` : '—'}
               </div>
-              <p className="text-[10px] text-gray-600">{analytics.worstDay?.date || ''}</p>
+              <p className="text-[10px] text-gray-600">{analytics.worstDay?.date || 'no losing day'}</p>
             </div>
           </div>
           {/* Second row — advanced metrics */}

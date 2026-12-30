@@ -38,16 +38,14 @@ Python package. No shared ORM session.
 
 ## Request lifecycle inside quantflux-bravo
 
-1. Background loop (`app/server.py::_engine_loop`) ticks every 1 s.
-2. Each engine is called only when its `tick_interval_s` is due.
-3. On its tick, an engine asks `quantflux_client.oi_score_latest()`.
-4. The client sends `GET /api/public/v1/oi/score/latest` with `X-API-Key`.
-5. QuantFlux reads the latest row from `OIBiasTick` (its existing table) and
-   returns the score. No broker is called on the upstream side.
-6. The engine decides to enter / hold / exit. If it enters, it calls
-   `BROKER.place_order()`. `BROKER` honours the two global gates
-   (`PAPER_TRADE`, `TRADING_ENABLED`) and falls back to a paper fill if
-   live trading isn't allowed.
+Two loops in `app/engines/runner.py`, Mon-Fri 09:15-15:30:
+
+1. Every 10 s, `bias_tape.py` copies the latest closed minute of each index from
+   QuantFlux's public API into `oi_bias_tick`, and fills any missed minutes.
+2. Every 1 s, for each user with a Zerodha login today, the three engines run. They
+   read scores from `oi_bias_tick` and prices from that user's Zerodha account.
+3. Orders go through `app/broker.py`, which refuses them unless `PAPER_TRADE=false`
+   and `TRADING_ENABLED=true`. Paper trades never reach it.
 
 ## Failure modes and what they mean
 
@@ -112,8 +110,5 @@ To bump the pinned version:
 ## What this app explicitly does NOT do
 
 - Compute the OI bias score (it reads it)
-- Write to the OI bias tape (upstream owns that)
-- Run OI Lab, Kal Ka Setup, Gap+Score+ORB, or any other QuantFlux strategy
-  by name — if we reuse an algorithm, we **port the semantics** into
-  `app/engines/<name>.py`, we don't import the upstream module
+- Import QuantFlux code at runtime. Engines are copied by `scripts/sync_engines.py`
 - Talk to Account A's Zerodha API

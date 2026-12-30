@@ -119,7 +119,8 @@ export default function Dashboard() {
 
   const s = summary || {};
   const paper = s.paper_trade || !s.trading_enabled;
-  const active = (engines || []).filter((e) => e.is_active);
+  const active = (engines || []).filter((e) => e.running);
+  const live = active.flatMap((e) => e.live.map((ix) => `${e.name} ${ix}`));
 
   return (
     <div className="p-3 sm:p-6 space-y-5 max-w-[1400px] mx-auto">
@@ -163,9 +164,9 @@ export default function Dashboard() {
         <MetricCard icon={BarChart3} label="Day P&L" value={signed(s.total_pnl)} valueClass={tone(s.total_pnl)}
                     color={s.total_pnl < 0 ? 'red' : 'green'} sub="All positions, incl. closed" />
         <MetricCard icon={Target} label="Positions" value={s.positions_count ?? '—'} color="blue" sub="Open right now" />
-        <MetricCard icon={ShoppingCart} label="Orders" value={s.orders_today ?? '—'} sub="Placed today" />
+        <MetricCard icon={ShoppingCart} label="Orders" value={s.orders_today ?? '—'} sub="Completed today" />
         <MetricCard icon={Activity} label="Engines" value={engines ? `${active.length} / ${engines.length}` : '—'} color="green"
-                    sub={active.length ? active.map((e) => e.name).join(', ') : 'None running'} />
+                    sub={live.length ? `Set to live: ${live.join(', ')}` : 'All on paper'} />
       </div>
 
       {s.positions && <Positions rows={s.positions} />}

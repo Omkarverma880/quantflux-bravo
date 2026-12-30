@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,15 +18,18 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import account, config, engines
+from app import account, config
 from app import quantflux_client as api
-from app.broker import BROKER
-from app.db import get_db_session, init_db
+from app.db import init_db
+from app.engines import runner
 from app.routes.account_routes import router as account_router
 from app.routes.admin_routes import router as admin_router
 from app.routes.auth_routes import router as auth_router
 from app.routes.engines_routes import router as engines_router
+from app.routes.gap_score_orb_routes import router as orb_router
 from app.routes.health_routes import router as health_router
+from app.routes.oi_autotrade_routes import router as auto_trade_router
+from app.routes.scalper_routes import router as scalper_router
 from app.routes.score_routes import router as score_router
 from app.routes.user_routes import router as user_router
 
@@ -36,30 +38,6 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s | %(message)s",
 )
 logger = logging.getLogger("server")
-
-
-# ── background loop ─────────────────────────────────────────────────────────
-# Ticks every second; each engine is called only when it's due (based on its
-# tick_interval_s). Matches QuantFlux's model so behaviour is predictable.
-async def _engine_loop() -> None:
-    await asyncio.sleep(3)  # let startup settle
-    last_tick: dict[str, float] = {e.name: 0.0 for e in engines.ALL_ENGINES}
-    loop = asyncio.get_running_loop()
-    while True:
-        try:
-            await asyncio.sleep(1)
-            now = time.time()
-            for eng in engines.ALL_ENGINES:
-                if now - last_tick[eng.name] < eng.tick_interval_s:
-                    continue
-                last_tick[eng.name] = now
-                await loop.run_in_executor(None, eng.tick)
-        except asyncio.CancelledError:
-            logger.info("engine loop cancelled")
-            break
-        except Exception:
-            logger.exception("engine loop error")
-            await asyncio.sleep(5)
 
 
 def _log_outbound_ip() -> None:
@@ -85,25 +63,7 @@ async def lifespan(_: FastAPI):
     # the first write. Phase C.3+ engines depend on these tables existing.
     init_db()
     logger.info("[LIFESPAN] Database tables verified / created.")
-    # If ANY user signed in today already, hydrate BROKER from the most
-    # recent stored token so engines can place live orders without waiting
-    # for a fresh browser sign-in. (Multi-user note: BROKER is a singleton;
-    # per-user engine isolation is a later phase.)
-    try:
-        from app import zerodha_auth
-        db = get_db_session()
-        try:
-            pair = zerodha_auth.any_valid_today_token(db)
-            if pair:
-                uid, tok = pair
-                BROKER.connect(tok, zerodha_auth.api_key_for(db, uid))
-                logger.info("[LIFESPAN] Broker connected from stored token (user_id=%s).", uid)
-            else:
-                logger.info("[LIFESPAN] No access token for today — broker idle until a user signs in.")
-        finally:
-            db.close()
-    except Exception as exc:
-        logger.warning("[LIFESPAN] Broker auto-connect skipped: %s", exc)
+    runner.ensure_all_settings()
     try:
         _log_outbound_ip()
     except Exception as exc:
@@ -113,7 +73,11 @@ async def lifespan(_: FastAPI):
     except Exception as exc:
         logger.warning("upstream check failed: %s", exc)
 
-    tasks = [asyncio.create_task(_engine_loop()), asyncio.create_task(account.capture_loop())]
+    tasks = [asyncio.create_task(c) for c in (
+        runner.loop(runner.sync_tape_once, 10),
+        runner.loop(runner.run_engines_once, 1),
+        account.capture_loop(),
+    )]
     logger.info("ready")
     yield
     for task in tasks:
@@ -157,6 +121,9 @@ app.include_router(account_router, prefix="/api/account", tags=["Account"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(score_router, prefix="/api/score", tags=["Score"])
 app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
+app.include_router(auto_trade_router, prefix="/api/index-strategy/oi-lab/autotrade", tags=["Auto Trade"])
+app.include_router(scalper_router, prefix="/api/index-strategy/oi-lab/scalper", tags=["Scalper"])
+app.include_router(orb_router, prefix="/api/index-strategy/gap-score-orb", tags=["ORB"])
 
 
 # ── pages ───────────────────────────────────────────────────────────────────

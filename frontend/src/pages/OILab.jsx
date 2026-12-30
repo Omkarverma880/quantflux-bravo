@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, Bot, Zap } from 'lucide-react';
 import { api } from '../api';
+import AutoTrade from '../components/oilab/AutoTrade';
+import GapScoreORB from '../components/oilab/GapScoreORB';
+import Scalper from '../components/oilab/Scalper';
 
 const INDICES = [['NIFTY', 'NIFTY 50'], ['SENSEX', 'SENSEX'], ['BANKNIFTY', 'BANK NIFTY']];
 const TABS = [['bias', 'Score Bias', Activity], ['auto', 'Auto Trade', Bot], ['scalper', 'Scalper', Zap], ['orb', 'Gap + Score + ORB', Zap]];
@@ -125,7 +128,6 @@ export default function OILab() {
   }, [load]);
 
   const name = INDICES.find(([ix]) => ix === index)[1];
-  const tabLabel = TABS.find(([id]) => id === tab)[1];
   return (
     <div className="p-3 sm:p-6 space-y-5 max-w-[1400px] mx-auto">
       <div>
@@ -146,12 +148,10 @@ export default function OILab() {
           </button>
         ))}
       </div>
-      {tab === 'bias' ? <ScoreBias index={index} name={name} snap={snaps[index]} /> : (
-        <div className="card text-center py-12">
-          <p className="text-white font-semibold">{tabLabel} is not available in bravo yet</p>
-          <p className="text-sm text-gray-500 mt-1">QuantFlux's {tabLabel} engine still has to be ported. No trades are placed from here.</p>
-        </div>
-      )}
+      {tab === 'bias' && <ScoreBias index={index} name={name} snap={snaps[index]} />}
+      {tab === 'auto' && <AutoTrade active />}
+      {tab === 'scalper' && <Scalper active />}
+      {tab === 'orb' && <GapScoreORB />}
     </div>
   );
 }

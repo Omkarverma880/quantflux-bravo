@@ -1,50 +1,23 @@
-"""
-Start / stop / status for each engine.
-
-Minimal control surface — all heavy decisions live inside the engines
-themselves. This router just flips is_active and reports status.
-"""
+"""One-line status of each OI Lab engine, for the dashboard."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
-from app import auth, engines
-from app.broker import BROKER
+from app import auth
+from app.db import get_db
+from app.engines.gap_score_orb import config as ORB
+from app.engines.oi_autotrade import config as AUTO
+from app.engines.scalper import config as SCALPER
 
-router = APIRouter(dependencies=[Depends(auth.require_user)])
-
-_BY_NAME = {e.name: e for e in engines.ALL_ENGINES}
+router = APIRouter()
 
 
 @router.get("/status")
-def status_all() -> dict:
-    return {
-        "broker_connected": BROKER.is_connected(),
-        "engines": [e.status() for e in engines.ALL_ENGINES],
-    }
-
-
-@router.get("/{name}/status")
-def status_one(name: str) -> dict:
-    eng = _BY_NAME.get(name)
-    if eng is None:
-        raise HTTPException(status_code=404, detail=f"unknown engine {name!r}")
-    return eng.status()
-
-
-@router.post("/{name}/start")
-def start(name: str) -> dict:
-    eng = _BY_NAME.get(name)
-    if eng is None:
-        raise HTTPException(status_code=404, detail=f"unknown engine {name!r}")
-    eng.start()
-    return eng.status()
-
-
-@router.post("/{name}/stop")
-def stop(name: str) -> dict:
-    eng = _BY_NAME.get(name)
-    if eng is None:
-        raise HTTPException(status_code=404, detail=f"unknown engine {name!r}")
-    eng.stop()
-    return eng.status()
+def status(user_id: int = Depends(auth.require_user), db: Session = Depends(get_db)) -> dict:
+    out = []
+    for name, module in (("Auto Trade", AUTO), ("Scalper", SCALPER), ("ORB", ORB)):
+        cfg = module.load(db, user_id)
+        out.append({"name": name, "running": bool(cfg["running"]),
+                    "live": [k for k, v in cfg["indices"].items() if v.get("enabled") and v.get("mode") == "live"]})
+    return {"engines": out}

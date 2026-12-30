@@ -329,8 +329,10 @@ cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-.12,0],ArrowRight:[.12,0]
   if(e.key==' '||e.key=='Enter'){e.preventDefault();ripple(W*.5,H*.7)}});
 
 // ---------- camera ----------
-function cam(){const wide=W>=900,asp=W/H,f=2.1,ox=wide?.30:0,oy=wide?-.06:(H<560?-.05:-.12);
-  const half=wide?2.9/(1-ox):2.65, D=Math.max(half*f/asp,wide?6.6:7.2);return{f,asp,ox,oy,D,ty:1.25}}
+// The sign-in panel covers the right 440px on wide screens and the lower half on phones,
+// so the scene is centred in, and scaled to, whatever is left.
+function cam(){const side=W>720,free=side?1-440/W:1,asp=W/H,f=2.1,ox=free-1,oy=side?-.2:.12;
+  const D=Math.max(2.9*f/(asp*free),6.6);return{f,asp,ox,oy,D,ty:1.25}}
 function ripple(px,py){if(still)return;const c=cam(),nx=(px/W*2-1-c.ox)*c.asp/c.f,ny=(1-py/H*2-c.oy)/c.f;
   const cp=Math.cos(pitch),sp=Math.sin(pitch),cy=Math.cos(yaw+spin),sy=Math.sin(yaw+spin);
   const ey=c.ty+sp*c.D,dy=ny*cp-sp,dz=-(cp+ny*sp),k=dy<-.03?ey/-dy:c.D;

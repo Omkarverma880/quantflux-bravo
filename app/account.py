@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import config, zerodha_auth
 from app.db import get_db_session, models
+from app.engines.oi_autotrade.engine import order_tags
 
 logger = logging.getLogger("account")
 
@@ -110,7 +111,7 @@ def summary(db: Session, user_id: int) -> dict:
         out["total_pnl"] = round(sum(p["pnl"] for p in positions), 2)
     orders = section("orders", lambda: kite.orders() or [])
     if orders is not None:
-        out["orders_today"] = len(orders)
+        out["orders_today"] = sum(1 for o in orders if o.get("status") == "COMPLETE")
     return out
 
 
@@ -166,6 +167,8 @@ def history(db: Session, user_id: int) -> list[dict]:
     H = models.OrderHistory
     rows = (db.query(H).filter(H.user_id == user_id)
               .order_by(H.order_date.desc(), H.order_time.asc(), H.id.asc()).all())
+    # Sells fired by a GTT reach Zerodha without a tag; the engine knows which are its own.
+    tags = order_tags(db, user_id)
     today = date.today()
     days: dict[str, list] = {}
     for r in rows:
@@ -183,7 +186,7 @@ def history(db: Session, user_id: int) -> list[dict]:
             "average_price": r.average_price,
             "status": status,
             "order_id": r.order_id,
-            "tag": r.tag,
+            "tag": r.tag or tags.get(r.order_id, ""),
             "order_type": r.order_type,
             "product": r.product,
         })

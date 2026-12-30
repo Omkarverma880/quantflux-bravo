@@ -1,104 +1,157 @@
 """
-Zerodha broker wrapper for Account B.
+Zerodha access for the engines, one Broker per user.
 
-STUB. Fill in once you have:
-  - Account B's Kite API key + secret
-  - A Zerodha login flow (same OAuth dance QuantFlux uses)
-  - Persisted access token storage
-
-Keep this file as the ONLY place that imports `kiteconnect` — engines must
-never touch the SDK directly. That way paper mode, live/paper gating and
-mocking for tests all live in one place.
+Same interface and order handling as QuantFlux's core/broker.py. Two differences,
+both about never selling twice:
+  * a derivatives SELL is refused beyond the quantity Zerodha says is held
+  * GTT read/cancel failures are raised instead of reported as "no GTTs", which
+    the engine would answer by placing a second one
 """
 from __future__ import annotations
 
 import logging
+import threading
 from dataclasses import dataclass
-from typing import Optional
+from datetime import date
+from enum import Enum
 
-from app import config
+from app import config, zerodha_auth
 
 logger = logging.getLogger("broker")
 
+TICK = 0.05
+_instruments: dict[str, tuple[date, list[dict]]] = {}
+_instruments_lock = threading.Lock()
+
+
+class OrderSide(str, Enum):
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+class OrderType(str, Enum):
+    MARKET = "MARKET"
+    LIMIT = "LIMIT"
+
+
+class ProductType(str, Enum):
+    MIS = "MIS"
+    NRML = "NRML"
+
+
+class Exchange(str, Enum):
+    NFO = "NFO"
+    BFO = "BFO"
+
 
 @dataclass
-class OrderIntent:
-    symbol: str
-    exchange: str
-    side: str            # "BUY" or "SELL"
+class OrderRequest:
+    tradingsymbol: str
+    exchange: Exchange
+    side: OrderSide
     quantity: int
-    order_type: str = "MARKET"
-    product: str = "MIS"
-    tag: Optional[str] = None
+    order_type: OrderType = OrderType.MARKET
+    product: ProductType = ProductType.MIS
+    price: float = 0.0
+    tag: str = ""
+
+
+@dataclass
+class OrderResponse:
+    order_id: str
+
+
+@dataclass
+class Position:
+    tradingsymbol: str
+    exchange: str
+    quantity: int
+    average_price: float
+    pnl: float
+    product: str
+    last_price: float
 
 
 class Broker:
-    """One instance per process, created at startup. Thread-safe for reads.
+    def __init__(self, kite):
+        self.kite = kite
 
-    `place_order` honours the two global gates (``PAPER_TRADE`` and
-    ``TRADING_ENABLED``). If either forbids live trading, it logs the paper
-    fill and returns a fake order id. The engines never see the difference.
-    """
+    # ── orders ──
+    def place_order(self, req: OrderRequest) -> OrderResponse:
+        if config.PAPER_TRADE or not config.TRADING_ENABLED:
+            raise RuntimeError("live orders are off (PAPER_TRADE / TRADING_ENABLED)")
+        if req.side == OrderSide.SELL:
+            self._assert_held(req)
+        order_type, price = req.order_type, req.price
+        if order_type == OrderType.MARKET:
+            # Zerodha rejects plain MARKET orders over the API: send a LIMIT 5% through the price.
+            instrument = f"{req.exchange.value}:{req.tradingsymbol}"
+            ltp = self.kite.ltp([instrument])[instrument]["last_price"]
+            steps = round((ltp * 1.05 if req.side == OrderSide.BUY else ltp * 0.95) / TICK, 6)
+            steps = -(-steps // 1) if req.side == OrderSide.BUY else steps // 1
+            order_type, price = OrderType.LIMIT, max(TICK, round(steps * TICK, 2))
+        logger.warning("LIVE ORDER: %s %s x %s @ %s %s", req.side.value, req.quantity,
+                       req.tradingsymbol, order_type.value, price)
+        order_id = self.kite.place_order(
+            variety=self.kite.VARIETY_REGULAR, exchange=req.exchange.value,
+            tradingsymbol=req.tradingsymbol, transaction_type=req.side.value,
+            quantity=req.quantity, product=req.product.value, order_type=order_type.value,
+            price=price, tag=req.tag[:20] or None)
+        return OrderResponse(order_id=str(order_id))
 
-    def __init__(self) -> None:
-        self._kite = None  # lazy — KiteConnect import only when we actually need it
-        self._access_token: Optional[str] = None
+    def _assert_held(self, req: OrderRequest) -> None:
+        held = sum(p.quantity for p in self.get_positions("net") if p.tradingsymbol == req.tradingsymbol)
+        if req.quantity > held:
+            raise RuntimeError(f"refusing to sell {req.quantity} {req.tradingsymbol}: only {held} held")
 
-    # ── connection lifecycle ───────────────────────────────────────────────
-    def is_connected(self) -> bool:
-        return self._access_token is not None
+    def cancel_order(self, order_id: str) -> None:
+        self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
 
-    def connect(self, access_token: str, api_key: str) -> None:
-        """``api_key`` must be the key the token was issued for."""
-        from kiteconnect import KiteConnect  # local import keeps boot time low
-        self._kite = KiteConnect(api_key=api_key)
-        self._kite.set_access_token(access_token)
-        self._access_token = access_token
-        logger.info("Broker connected for Account B")
+    def get_orders(self) -> list[dict]:
+        return self.kite.orders()
 
-    def disconnect(self) -> None:
-        self._kite = None
-        self._access_token = None
+    # ── GTT ──
+    def place_gtt(self, *, tradingsymbol: str, exchange: str, trigger_price: float, last_price: float,
+                  quantity: int, side: str, product: str = "NRML", order_type: str = "LIMIT",
+                  price: float | None = None) -> str:
+        if config.PAPER_TRADE or not config.TRADING_ENABLED:
+            raise RuntimeError("live orders are off (PAPER_TRADE / TRADING_ENABLED)")
+        res = self.kite.place_gtt(
+            trigger_type=self.kite.GTT_TYPE_SINGLE, tradingsymbol=tradingsymbol, exchange=exchange,
+            trigger_values=[float(trigger_price)], last_price=float(last_price),
+            orders=[{"transaction_type": side, "quantity": int(quantity), "order_type": order_type,
+                     "product": product, "price": float(price if price is not None else trigger_price)}])
+        return str(res["trigger_id"])
 
-    # ── reads ──────────────────────────────────────────────────────────────
-    def ltp(self, symbol: str, exchange: str = "NSE") -> Optional[float]:
-        if not self.is_connected():
-            return None
-        try:
-            q = self._kite.ltp([f"{exchange}:{symbol}"])
-            return float(q[f"{exchange}:{symbol}"]["last_price"])
-        except Exception as exc:
-            logger.warning("ltp(%s) failed: %s", symbol, exc)
-            return None
+    def get_gtts(self) -> list[dict]:
+        return self.kite.get_gtts() or []
 
-    # ── writes ─────────────────────────────────────────────────────────────
-    def _live_allowed(self) -> bool:
-        return (config.TRADING_ENABLED and not config.PAPER_TRADE and self.is_connected())
+    def delete_gtt(self, trigger_id) -> None:
+        self.kite.delete_gtt(trigger_id=trigger_id)
 
-    def place_order(self, intent: OrderIntent) -> dict:
-        """Entry point for every engine. Returns a dict with order_id and mode."""
-        if not self._live_allowed():
-            logger.info("PAPER fill: %s", intent)
-            return {"order_id": f"PAPER-{intent.symbol}-{id(intent)}",
-                    "mode": "paper", "intent": intent.__dict__}
+    # ── reads ──
+    def get_positions(self, kind: str = "day") -> list[Position]:
+        return [Position(p["tradingsymbol"], p["exchange"], p["quantity"], p["average_price"],
+                         p["pnl"], p["product"], p.get("last_price", 0.0))
+                for p in self.kite.positions().get(kind, [])]
 
-        try:
-            oid = self._kite.place_order(
-                variety="regular",
-                exchange=intent.exchange,
-                tradingsymbol=intent.symbol,
-                transaction_type=intent.side,
-                quantity=int(intent.quantity),
-                order_type=intent.order_type,
-                product=intent.product,
-                tag=intent.tag or "bravo",
-            )
-            return {"order_id": oid, "mode": "live", "intent": intent.__dict__}
-        except Exception as exc:
-            logger.error("place_order failed: %s | %s", intent, exc)
-            return {"order_id": None, "mode": "live", "error": str(exc),
-                    "intent": intent.__dict__}
+    def get_quote(self, instruments: list[str]) -> dict:
+        return self.kite.quote(instruments)
+
+    def get_historical_data(self, instrument_token: int, from_date, to_date, interval: str) -> list[dict]:
+        return self.kite.historical_data(instrument_token, from_date, to_date, interval)
+
+    def get_instruments(self, exchange: str) -> list[dict]:
+        """The dump is several MB and identical for everyone: fetch it once a day."""
+        with _instruments_lock:
+            cached = _instruments.get(exchange)
+            if not cached or cached[0] != date.today():
+                cached = _instruments[exchange] = (date.today(), self.kite.instruments(exchange) or [])
+            return cached[1]
 
 
-# Module-level singleton. Engines import this.
-BROKER = Broker()
+def get_user_broker(db, user_id: int) -> Broker:
+    kite = zerodha_auth.kite_for_user(db, user_id)
+    if kite is None:
+        raise RuntimeError("Zerodha is not connected today")
+    return Broker(kite)

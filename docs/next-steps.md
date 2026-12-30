@@ -18,22 +18,16 @@
   `{"status":"ok","upstream":{"version":"1.0.0",...}}` — so the public-API key,
   URL and version pin are all correct. QuantFlux's `/api/public/v1/*` is the
   only source of OI bias scores.
-- **Auto Trade engine is ported** from QuantFlux's
-  `../quantflux/research/equity_autotrade/service.py` into
-  `app/engines/auto_trade.py`. It runs on the background loop every 30 s with
-  in-memory positions. Two documented adaptations from the reference are in
-  `docs/strategy-rules.md` (signal source = index OI bias; state in memory).
+- **OI Lab Auto Trade, Scalper and Gap+Score+ORB** run as generated copies of
+  QuantFlux's engines, per user, positions in Postgres. See `docs/strategy-rules.md`.
 - **Postgres attached** on Railway and `DATABASE_URL` referenced in the
   bravo service.
 - **Phase C.1 (DB + models) done.** `app/db/{base,session,models}.py`;
-  five tables (`users`, `zerodha_session`, `watchlist_symbol`,
-  `auto_trade_position`, `auto_trade_event`); created at lifespan.
+  tables are created at lifespan.
 - **Phase C.2 (Zerodha login for Account B) done** at the code level:
   `app/auth.py`, `app/zerodha_auth.py`, `app/routes/auth_routes.py`,
-  SessionMiddleware in `app/server.py`, broker auto-connects from the
-  stored token on startup, landing page has a fade-in sign-in modal
-  that posts to `/api/auth/login`. `/api/engines/status` now also
-  reports `broker_connected`.
+  SessionMiddleware in `app/server.py`, landing page has a fade-in sign-in modal
+  that posts to `/api/auth/login`.
 
 - **React frontend** (`frontend/`, copied from QuantFlux): Dashboard, OI Lab
   (Score Bias), Trade History, Settings, all themes.
@@ -41,16 +35,13 @@
   Orders are archived to `order_history` every 10 min while a user has a
   Zerodha session, because Kite only returns the current day.
 
-### What does NOT work yet
-- **Kill switch, P&L fence, day-loss control, auto-squareoff** are not ported.
-  They send orders: port QuantFlux's MARKET-to-protected-LIMIT conversion
-  (`core/broker.py::_live_order`) and test it first.
-- **OI Lab Auto Trade / Scalper / ORB** are not ported. The Auto Trade tab in
-  QuantFlux's OI Lab is `research/oi_autotrade` (index options, call/put), NOT
-  `research/equity_autotrade` which `app/engines/auto_trade.py` was ported from.
-- **`app/engines/auto_trade.py` keeps positions in memory** (Phase C.3).
-- **`BROKER` is one shared object**: the last user to connect Zerodha owns it.
-  Must become per-user before any engine trades live.
+### Not done
+- Live trading has never been tested against a real broker. The live-mode problems
+  listed in `docs/strategy-rules.md` are open.
+- Backtests are not ported: the option price history exists only in QuantFlux.
+- No Telegram alerts.
+- Registration is open to anyone with the URL.
+- No kill switch or P&L fences, by the user's choice. Do not add them.
 
 ---
 
@@ -111,6 +102,8 @@ schema changes become frequent.
 ---
 
 ## Phases (do them in order — each has a clear "done" test)
+
+> Historical: phases C.1 to C.6 are finished, some differently from the plan below.
 
 ### Phase C.1 — Database + models
 

@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import auth, user_auth
 from app.db import get_db
+from app.engines.runner import ensure_settings
 
 router = APIRouter()
 logger = logging.getLogger("api.user")
@@ -52,6 +53,7 @@ def register(body: RegisterBody, request: Request, db: Session = Depends(get_db)
     except ValueError as exc:
         # Known validation / uniqueness errors — return 400 with the reason.
         raise HTTPException(status_code=400, detail=str(exc))
+    ensure_settings(db, user.id)
     auth.login_session(request, user.id)
     return {"ok": True, "user": user_auth.public_user(user)}
 

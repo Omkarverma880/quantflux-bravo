@@ -14,7 +14,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app import auth, zerodha_auth
-from app.broker import BROKER
 from app.db import get_db
 
 router = APIRouter()
@@ -68,19 +67,8 @@ def callback(request: Request, db: Session = Depends(get_db)):
             ok=False,
         ), status_code=500)
 
-    broker_ok = True
-    broker_why = ""
-    try:
-        BROKER.connect(result["access_token"], zerodha_auth.api_key_for(db, user_id))
-    except Exception as exc:
-        broker_ok = False
-        broker_why = str(exc)
-        logger.warning("callback: broker.connect failed: %s", exc)
-
     name = result.get("zerodha_user_name") or result.get("zerodha_user_id") or "operator"
     body = f"Connected as {name}. Returning to your dashboard…"
-    if not broker_ok:
-        body += f" (Broker warning: {broker_why})"
     return HTMLResponse(_result_page(heading="Welcome", body=body, ok=True))
 
 
@@ -92,14 +80,12 @@ def status(request: Request, db: Session = Depends(get_db)):
         return {
             "cookie_set": False,
             "authenticated": False,
-            "broker_connected": BROKER.is_connected(),
             "profile": None,
         }
     db_auth = zerodha_auth.is_authenticated(db, uid)
     return {
         "cookie_set": True,
         "authenticated": bool(db_auth),
-        "broker_connected": BROKER.is_connected(),
         "profile": zerodha_auth.profile_summary(db, uid),
     }
 
@@ -112,12 +98,6 @@ def logout(request: Request, db: Session = Depends(get_db)):
             zerodha_auth.logout(db, uid)
         except Exception as exc:
             logger.warning("zerodha logout: %s", exc)
-    # Only disconnect the shared BROKER if nobody else has a token today.
-    try:
-        if not zerodha_auth.any_valid_today_token(db):
-            BROKER.disconnect()
-    except Exception as exc:
-        logger.warning("broker disconnect: %s", exc)
     return {"status": "logged_out"}
 
 

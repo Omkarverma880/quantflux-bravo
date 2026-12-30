@@ -129,7 +129,7 @@ export default function AnalyticsOverview({ history }) {
         <AStat label="Best Day"       value={a.bestDay ? fmtInrSigned(a.bestDay.pnl) : '—'}
                sub={a.bestDay?.date} tone="bull" />
         <AStat label="Worst Day"      value={a.worstDay ? fmtInrSigned(a.worstDay.pnl) : '—'}
-               sub={a.worstDay?.date} tone="bear" />
+               sub={a.worstDay?.date || 'No losing day yet'} tone={a.worstDay ? 'bear' : 'neutral'} />
         <AStat label="Avg/Day"        value={fmtInrSigned(a.avgDayPnl)} tone={a.avgDayPnl} />
         <AStat label="Avg Win"        value={a.avgWin == null ? '—' : fmtInrSigned(a.avgWin)} tone="bull" />
         <AStat label="Avg Loss"       value={a.avgLoss == null ? '—' : fmtInrSigned(a.avgLoss)} tone="bear" />

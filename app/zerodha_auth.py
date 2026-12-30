@@ -8,11 +8,6 @@ Each user has their own:
 
 The OAuth callback is matched to a user by the signed session cookie, never
 by a user id in the URL, which anyone could edit.
-
-NOTE on BROKER: for this phase BROKER is still a process-level singleton,
-so completing an OAuth for user X reconnects BROKER against X's token.
-Trading engines therefore run against whoever OAuth'd most recently.
-Per-user engine isolation is deliberately deferred to a later phase.
 """
 from __future__ import annotations
 
@@ -30,6 +25,8 @@ logger = logging.getLogger("zerodha_auth")
 
 # One KiteConnect per (user_id, api_key) — rebuilt when key rotates.
 _kite_by_user: dict[int, tuple[str, object]] = {}
+# Authenticated clients, reused so the engines do not reconnect every second.
+_authed: dict[int, tuple[tuple[str, str], object]] = {}
 
 
 def _user_settings(db: Session, user_id: int) -> Optional[models.UserSettings]:
@@ -106,18 +103,12 @@ def kite_for_user(db: Session, user_id: int):
     token = today_token(db, user_id)
     if not token:
         return None
-    from kiteconnect import KiteConnect
-    return KiteConnect(api_key=api_key_for(db, user_id), access_token=token)
-
-
-def any_valid_today_token(db: Session) -> Optional[tuple[int, str]]:
-    """Return ``(user_id, token)`` for the first user with a valid token
-    today, or ``None``. Used by lifespan broker reconnect."""
-    sess = (db.query(models.ZerodhaSession)
-              .filter(models.ZerodhaSession.login_date == date.today())
-              .order_by(models.ZerodhaSession.id.desc())
-              .first())
-    return (sess.user_id, sess.access_token) if sess else None
+    key = (api_key_for(db, user_id), token)
+    cached = _authed.get(user_id)
+    if cached is None or cached[0] != key:
+        from kiteconnect import KiteConnect
+        cached = _authed[user_id] = (key, KiteConnect(api_key=key[0], access_token=token))
+    return cached[1]
 
 
 def is_authenticated(db: Session, user_id: int) -> bool:
