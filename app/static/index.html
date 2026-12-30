@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>QuantFlux star market</title>
-<meta name="claude:search" content="Interactive WebGL landing page for QuantFlux, automated market trading. Thousands of glowing particles form candlesticks, a bull, a bear and flowing buy and sell orders above a dark navy grid. Drag to orbit, tap for ripples, press the round button to transform the scene. Particle art, 3D hero, trading website.">
+<title>quantflux-bravo</title>
+<meta name="claude:search" content="Interactive WebGL landing page for quantflux-bravo, automated market trading on Account B. Thousands of glowing particles form a river of buy and sell orders streaming above a dark navy grid. Drag to orbit, tap for ripples. Particle art, 3D hero, trading website.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&display=swap">
 <style>
-:root{--bg:#03050f;--ink:#f3f7ff;--soft:#aab6d0;--line:rgba(140,165,220,.28);--blue:#3b82f6;--cyan:#22d3ee;--hue:#22d3ee}
+:root{--bg:#03050f;--ink:#f3f7ff;--soft:#aab6d0;--line:rgba(140,165,220,.28);--blue:#3b82f6;--cyan:#22d3ee;--hue:#a78bfa}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;overscroll-behavior:none}
@@ -26,7 +26,7 @@ canvas:active{cursor:grabbing}
 .ui{position:fixed;inset:0;display:grid;grid-template-rows:auto auto 1fr auto;gap:clamp(14px,3vh,30px);padding:clamp(14px,2.6vw,32px) max(16px,4vw) 14px;pointer-events:none}
 .ui a,.ui button{pointer-events:auto}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{font-weight:800;font-size:clamp(23px,3vw,30px);letter-spacing:-.03em;background:linear-gradient(90deg,#6aa6ff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand{font-weight:800;font-size:clamp(20px,2.4vw,26px);letter-spacing:-.03em;background:linear-gradient(90deg,#6aa6ff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
 .sign{display:inline-flex;align-items:center;min-height:44px;padding:0 22px;border-radius:22px;background:linear-gradient(90deg,#1d4ed8,#0e7490);color:#fff;font-weight:600;text-decoration:none}
 .sign:hover{filter:brightness(1.15)}
 h1{margin:0;font-weight:800;font-size:clamp(32px,5.4vw,52px);line-height:1.05;letter-spacing:-.035em;max-width:11em;text-wrap:balance}
@@ -37,28 +37,19 @@ h1{margin:0;font-weight:800;font-size:clamp(32px,5.4vw,52px);line-height:1.05;le
 </style>
 <div class="ui">
 <header>
-  <span class="brand">QuantFlux</span>
-  <a class="sign" href="https://www.quantflux.in" target="_blank" rel="noopener">Sign in</a>
+  <span class="brand">quantflux-bravo</span>
+  <a class="sign" href="/api/auth/login">Sign in</a>
 </header>
 <div class="copy">
   <h1>Automated market trading</h1>
-  <p id="say" aria-live="polite"><b>Candles.</b> Each one holds four prices: open, high, low and close.</p>
+  <p id="say" aria-live="polite"><b>Flow.</b> Buy and sell orders stream past each other, and price moves between them.</p>
 </div>
 
 <style>
 footer{grid-row:4;display:grid;justify-items:center;gap:12px;text-align:center}
-#turn{width:76px;height:76px;border-radius:50%;border:1.5px solid var(--hue);background:rgba(8,14,34,.72);color:var(--ink);cursor:pointer;display:grid;place-items:center;box-shadow:0 0 26px -6px var(--hue);transition:transform .3s,border-color .8s,box-shadow .8s}
-#turn:hover{transform:scale(1.06)}#turn:active{transform:scale(.95)}
-#turn svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav{display:flex;padding:4px;border:1px solid var(--line);border-radius:26px;background:rgba(8,14,34,.72)}
-nav button{min-height:44px;padding:0 clamp(12px,3.6vw,20px);border:0;border-radius:22px;background:none;color:var(--soft);font:500 15px Inter,system-ui,sans-serif;cursor:pointer}
-nav button:hover{color:var(--ink)}
-nav button[aria-pressed=true]{background:rgba(130,160,230,.2);color:var(--ink)}
 footer p{margin:0;font-size:13px;color:#93a0bd}
 </style>
 <footer>
-  <button id="turn" aria-label="Transform to the next scene"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14-4.6L20 8M20 4v4h-4M20 13a8 8 0 0 1-14 4.6L4 16M4 20v-4h4"/></svg></button>
-  <nav id="tabs" aria-label="Scenes"></nav>
   <p>Drag to turn, tap for ripples. Illustration only, not market data. Trading carries risk of loss.</p>
 </footer>
 </div>
@@ -131,24 +122,13 @@ function flow(){const pos=new Float32Array(N*3),col=new Float32Array(N*3);
     const a=buy?CY:VI,b=buy?BL:RED,t=l/13;col.set([0,1,2].map(k=>mix(a[k],b[k],t)*(.55+R()*.55)),i*3)}
   return{pos,col}}
 const S=[
- {n:'Candles',hue:'#22d3ee',t:'Each one holds four prices: open, high, low and close.',f:candles,yaw:-.42},
- {n:'Bull',hue:'#34e3a0',t:'Buyers lead, and prices push higher.',f:bull,yaw:-.38},
- {n:'Bear',hue:'#ff6470',t:'Sellers lead, and prices swipe lower.',f:bear,yaw:.38},
  {n:'Flow',hue:'#a78bfa',t:'Buy and sell orders stream past each other, and price moves between them.',f:flow,yaw:-.5,flow:1}];
 const get=i=>S[i].d||(S[i].d=S[i].f());
 
 // ---------- state ----------
 let cur=0,from=0,m=1,wait=-1,yaw=S[0].yaw,pitch=.16,spin=0,t0=performance.now(),W,H,dpr,draw=()=>{},upload=()=>{},rip=[],need=true;
-$('tabs').innerHTML=S.map((s,i)=>`<button id="tab-${i}" aria-pressed="${i==0}">${s.n}</button>`).join('');
-function go(i){if(i==cur&&wait<0)return;if(m<1){wait=i;return}
-  from=cur;cur=i;upload();m=still?1:0;need=true;
-  if(!drag)aim=S[i].yaw;
-  document.documentElement.style.setProperty('--hue',S[i].hue);
-  $('say').innerHTML=`<b>${S[i].n}.</b> ${S[i].t}`;
-  S.forEach((_,k)=>$('tab-'+k).setAttribute('aria-pressed',k==i))}
+document.documentElement.style.setProperty('--hue',S[0].hue);
 let drag=null,aim=S[0].yaw;
-S.forEach((_,i)=>$('tab-'+i).onclick=()=>go(i));
-$('turn').onclick=()=>go(((wait<0?cur:wait)+1)%S.length);
 cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,d:0};cv.setPointerCapture(e.pointerId)});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const x=e.clientX-drag.x,y=e.clientY-drag.y;drag.d+=Math.abs(x)+Math.abs(y);drag.x=e.clientX;drag.y=e.clientY;
   if(drag.d>6){aim+=x*.007;yaw=aim;pitch=Math.max(.03,Math.min(1.1,pitch+y*.005));need=true}});
@@ -228,7 +208,6 @@ let last=performance.now();
 function tick(n){const dt=Math.min(.05,(n-last)/1000);last=n;
   if(!still&&!flat){if(m<1)m=Math.min(1,m+dt/2.3);yaw+=(aim-yaw)*Math.min(1,dt*2.5);spin=Math.sin((n-t0)/5200)*.16;draw((n-t0)/1000)}
   else if(need){need=false;yaw=aim;draw(still?3:0)}
-  if(m>=1&&wait>=0){const w=wait;wait=-1;go(w)}
   requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 }
