@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity, AlertTriangle, CheckCircle2, ChevronRight, Clock, Download, Flag,
   Gauge, Loader2, Play, RefreshCw, Settings as SettingsIcon, ShieldAlert,
@@ -590,8 +591,9 @@ function ConfigModal({ cfg, setCfg, onSave, onCancel }) {
       [which]: { ...(c.indices[ix]?.[which] || {}), ...patch },
     }},
   }));
-  return (
-    <div className="fixed inset-0 z-40 bg-black/60 flex items-start justify-center p-6 overflow-y-auto">
+  // On <body>, above the sidebar (z-50); inside the page the sidebar covers it.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] bg-black/60 flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
       <div className="w-full max-w-5xl card !p-4 space-y-4">
         <div className="flex items-center gap-2">
           <SettingsIcon className="w-4 h-4 text-brand-300" />
@@ -773,7 +775,8 @@ function ConfigModal({ cfg, setCfg, onSave, onCancel }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
