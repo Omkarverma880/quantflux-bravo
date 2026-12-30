@@ -34,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from app.engines.host import get_logger
 from app.db.models import OIBiasTick
 from app.engines import indices as IX
+from app.engines import live_exits as LIVE
 from app.engines.scalper import config as CFG
 from app.engines.scalper import premium as PX
 from app.engines.scalper import signals as SIG
@@ -50,6 +51,7 @@ _last_minute: dict[tuple[int, str], int] = {}
 # and every other engine it carries.
 _USER_MIN_GAP_S = 30.0
 _user_last_check: dict[int, float] = {}
+_live_last_check: dict[int, float] = {}
 
 
 def _ist_now() -> datetime:
@@ -175,6 +177,11 @@ def _close_trade(db, t: ScalperTrade, exit_bar: dict, reason: str, icfg: dict,
     broker symbol), a MARKET SELL is sent for the recorded broker quantity. The exit
     order id and any failure reason are written to the trade's events audit.
     """
+    sold = LIVE.close_scalper(t, broker, reason)
+    if sold is None:
+        db.commit()
+        return
+    reason = (t.config_snapshot or {}).get("exit_pending") or reason
     exit_spot = exit_bar.get("spot")
     if exit_spot is None:
         exit_spot = t.entry_spot
@@ -271,56 +278,16 @@ def _close_trade(db, t: ScalperTrade, exit_bar: dict, reason: str, icfg: dict,
                    "opt_net": t.option_net_pts,
                    "opt_pnl_inr": t.option_pnl_inr})
 
-    # Live sell: only if this trade was opened as live and we have the broker + symbol
-    snap = t.config_snapshot or {}
-    if snap.get("mode") == "live" and snap.get("broker_symbol") and broker is not None:
-        sell = _place_live_sell(broker, snap["broker_symbol"],
-                                snap.get("broker_exchange") or "NFO",
-                                int(snap.get("broker_qty") or 0), t.id, reason)
-        if sell["ok"]:
-            snap2 = dict(snap)
-            snap2["broker_exit_order_id"] = sell["order_id"]
-            snap2["broker_exit_tag"] = sell["tag"]
-            t.config_snapshot = snap2
-            # Prefer the actual sell fill when the broker reports it; else keep
-            # the quote-based exit premium set a few lines above.
-            fill = PX.broker_fill_price(broker, sell["order_id"])
-            if fill is not None and t.option_entry_premium is not None:
-                t.option_exit_premium = float(fill)
-                opt_cost = float(icfg.get("slippage_points") or 0.0)
-                pnl = _option_pnl(float(t.option_entry_premium), float(fill),
-                                  int(t.option_qty or 0), opt_cost)
-                t.option_gross_pts = pnl["gross"]
-                t.option_cost_pts = pnl["cost"]
-                t.option_net_pts = pnl["net"]
-                t.option_pnl_inr = pnl["inr"]
-                t.result = SIG.classify(float(t.option_net_pts))
-            events.append({"at": datetime.utcnow().isoformat(), "what": "live_sell_sent",
-                           "order_id": sell["order_id"], "tag": sell["tag"],
-                           "reason": reason, "exit_premium": t.option_exit_premium,
-                           "opt_pnl_inr": t.option_pnl_inr})
-            logger.info("scalper live SELL sent: #%s %s qty=%s oid=%s reason=%s premium=%s",
-                        t.id, snap["broker_symbol"], snap.get("broker_qty"),
-                        sell["order_id"], reason, t.option_exit_premium)
-            try:
-                from app.engines import host as _NOTIFY
-                _exit_px = (f"₹{float(t.option_exit_premium):.2f}"
-                            if t.option_exit_premium is not None else "—")
-                _pnl_txt = (f"₹{float(t.option_pnl_inr):.0f}"
-                            if t.option_pnl_inr is not None else "—")
-                _NOTIFY.notify_strategy_order(
-                    "scalper",
-                    (f"🏁 <b>Scalper · {t.index_key} {t.direction} exit</b>\n"
-                     f"SELL {snap['broker_symbol']} · qty {snap.get('broker_qty')}\n"
-                     f"Exit {_exit_px} · P&L {_pnl_txt}\n"
-                     f"Reason {reason} · order {sell['order_id']} · Trade #{t.id}"),
-                )
-            except Exception:
-                pass
-        else:
-            events.append({"at": datetime.utcnow().isoformat(), "what": "live_sell_failed",
-                           "why": sell.get("why") or "unknown", "reason": reason})
-            logger.warning("scalper live SELL failed: #%s — %s", t.id, sell.get("why"))
+    if sold.price is not None and t.option_entry_premium is not None:
+        t.option_exit_premium = sold.price
+        pnl = _option_pnl(float(t.option_entry_premium), sold.price, int(t.option_qty or 0),
+                          float(icfg.get("slippage_points") or 0.0))
+        t.option_gross_pts, t.option_cost_pts = pnl["gross"], pnl["cost"]
+        t.option_net_pts, t.option_pnl_inr = pnl["net"], pnl["inr"]
+        t.result = SIG.classify(float(t.option_net_pts))
+        events.append({"at": datetime.utcnow().isoformat(), "what": "live_sold",
+                       "order_id": sold.order_id, "exit_premium": sold.price})
+        logger.info("scalper live sold: #%s %s at %s reason=%s", t.id, t.option_symbol, sold.price, reason)
     t.events = events
     db.commit()
 
@@ -442,27 +409,6 @@ def _option_pnl(entry_px: float, exit_px: float, qty: int,
     inr = net * int(qty or 0)
     return {"gross": round(gross, 2), "cost": round(cost, 2),
             "net": round(net, 2), "inr": round(inr, 2)}
-
-
-def _place_live_sell(broker, symbol: str, exchange: str, qty: int, trade_id: int,
-                     reason: str) -> dict:
-    """MARKET SELL to close a live Scalper position."""
-    try:
-        from app.broker import Exchange, OrderRequest, OrderSide, OrderType, ProductType
-        tag = f"SCALPX{trade_id}"
-        req = OrderRequest(
-            tradingsymbol=symbol,
-            exchange=Exchange.BFO if exchange == "BFO" else Exchange.NFO,
-            side=OrderSide.SELL, quantity=int(qty),
-            order_type=OrderType.MARKET, product=ProductType.NRML, tag=tag)
-        resp = broker.place_order(req)
-        oid = getattr(resp, "order_id", None) or (resp or {}).get("order_id")
-        if not oid:
-            return {"ok": False, "why": "broker returned no order id"}
-        return {"ok": True, "order_id": str(oid), "tag": tag, "reason": reason}
-    except Exception as exc:
-        logger.error("scalper live sell failed: %s", exc)
-        return {"ok": False, "why": str(exc)[:200]}
 
 
 def _try_open(db, user_id: int, source: str, index: str, day: date,
@@ -660,7 +606,7 @@ def process_minute(db, user_id: int, source: str, index: str, bars: list[dict],
                    up_to_minute: int, now_dt: datetime, cfg: dict,
                    run_id: Optional[str] = None,
                    reversal_hint: Optional[str] = None,
-                   broker=None) -> dict:
+                   broker=None, entries: bool = True) -> dict:
     """Run one minute's logic for one index. Returns a short summary.
 
     ``up_to_minute`` is the latest CLOSED minute to consider. In live paper that is
@@ -670,8 +616,7 @@ def process_minute(db, user_id: int, source: str, index: str, bars: list[dict],
     independently off the next closed candle.
     """
     icfg = CFG.index_cfg(cfg, index)
-    if not icfg.get("enabled"):
-        return {"index": index, "action": "disabled"}
+    entries = entries and bool(icfg.get("enabled"))
 
     # find the index of the up_to minute in bars
     idx = next((i for i, b in enumerate(bars) if b["minute"] == up_to_minute), -1)
@@ -697,7 +642,8 @@ def process_minute(db, user_id: int, source: str, index: str, bars: list[dict],
         traversed = [b for b in bars if b["minute"] > (t.entry_minute or 0)
                      and b["minute"] <= cur["minute"]]
         # mandatory EOD square-off wins over everything
-        if cur["minute"] >= int(snap.get("squareoff") or icfg["squareoff"]):
+        clock = now_dt.hour * 60 + now_dt.minute - 1 if source == "paper" else 0
+        if max(cur["minute"], clock) >= int(snap.get("squareoff") or icfg["squareoff"]):
             _close_trade(db, t, cur, "EOD", icfg, traversed, broker=broker)
             closed_now.append(t)
             continue
@@ -723,12 +669,15 @@ def process_minute(db, user_id: int, source: str, index: str, bars: list[dict],
             closed_now.append(t)
             continue
         # score-based reversal exit (only looks at CLOSED candles)
-        if SIG.should_exit_on_score(t.direction, float(cur["score_close"]), icfg):
+        if cur["score_close"] is not None and SIG.should_exit_on_score(
+                t.direction, float(cur["score_close"]), icfg):
             _close_trade(db, t, cur, "SCORE", icfg, traversed, broker=broker)
             closed_now.append(t)
             continue
 
     # ── ENTRY ─────────────────────────────────────────────────────────────
+    if not entries:
+        return {"index": index, "action": "exits_only", "closed": [t.id for t in closed_now]}
     # Count limits off fresh signals (not counting earlier closes)
     todays = _trades_today(db, user_id, index, day, source)
     max_day = int(icfg.get("max_trades_per_day") or 2)
@@ -809,6 +758,30 @@ def process_minute(db, user_id: int, source: str, index: str, bars: list[dict],
             "score": sig.signal_score, "closed": [x.id for x in closed_now]}
 
 
+def _clock_bar(broker, index: str, bars: list[dict], minute: int) -> dict:
+    """The last closed minute without a score: price straight from Zerodha."""
+    spot = PX.live_quote(broker, *reversed(IX.get(index)["spot"].split(":")))
+    if spot is None:
+        spot = next((b["spot"] for b in reversed(bars) if b["spot"] is not None), None)
+    return {"minute": minute, "spot": spot, "score_close": None}
+
+
+def _finish_live(db, user_id: int, broker) -> None:
+    """Confirm live buys and keep working on live exits that are not sold yet."""
+    now = _ist_now()
+    for t in _open_trades(db, user_id):
+        if not LIVE.is_live(t):
+            continue
+        LIVE.bought(t, broker)
+        pending = (t.config_snapshot or {}).get("exit_pending")
+        if pending:
+            bars = _load_bars(db, t.index_key, now.date())
+            bar = _clock_bar(broker, t.index_key, bars, now.hour * 60 + now.minute - 1)
+            _close_trade(db, t, bar, pending, CFG.index_cfg(CFG.load(db, user_id), t.index_key),
+                         [b for b in bars if b["minute"] > (t.entry_minute or 0)], broker=broker)
+        db.commit()
+
+
 def check(db, user_id: int, broker=None) -> dict:
     """Live tick — called from the shared background loop every second.
 
@@ -825,14 +798,16 @@ def check(db, user_id: int, broker=None) -> dict:
     """
     # (1) user-level rate limit — the cheap first-line guard. No DB touched.
     now_s = _time.time()
+    if now_s - _live_last_check.get(user_id, 0.0) >= 5:
+        _live_last_check[user_id] = now_s
+        _finish_live(db, user_id, broker)
     last = _user_last_check.get(user_id, 0.0)
     if (now_s - last) < _USER_MIN_GAP_S:
         return {"ok": True, "skipped": "rate_limited"}
     _user_last_check[user_id] = now_s
 
     cfg = CFG.load(db, user_id)
-    if not cfg.get("running"):
-        return {"ok": True, "paused": True}
+    running = bool(cfg.get("running"))      # "Pause entries" pauses entries, not exits
     now = _ist_now()
     minute_now = now.hour * 60 + now.minute
     day = now.date()
@@ -840,8 +815,6 @@ def check(db, user_id: int, broker=None) -> dict:
     max_age = int(cfg.get("score_max_age_min") or 3)
     for idx in CFG.INDICES:
         icfg = CFG.index_cfg(cfg, idx)
-        if not icfg.get("enabled"):
-            continue
         # one run per (user, index) per minute
         key = (user_id, idx)
         with _tick_lock:
@@ -849,16 +822,18 @@ def check(db, user_id: int, broker=None) -> dict:
                 continue
             _last_minute[key] = minute_now
         bars = _load_bars(db, idx, day)
-        if not bars:
-            results.append({"index": idx, "action": "no_tape"})
-            continue
         # latest CLOSED minute = max minute < minute_now
         closed = [b for b in bars if b["minute"] < minute_now]
-        if not closed:
-            results.append({"index": idx, "action": "forming"})
-            continue
-        last = closed[-1]
-        if minute_now - last["minute"] > max_age:
+        last = closed[-1] if closed else None
+        if last is None or minute_now - last["minute"] > max_age:
+            # No usable score: keep managing open trades on Zerodha's own prices.
+            if _open_trades(db, user_id, "paper", idx):
+                bar = _clock_bar(broker, idx, closed, minute_now - 1)
+                process_minute(db, user_id, "paper", idx, closed + [bar], bar["minute"], now, cfg,
+                               broker=broker, entries=False)
+            if last is None:
+                results.append({"index": idx, "action": "forming" if bars else "no_tape"})
+                continue
             # score feed is stale; manage opens on the last bar but refuse new entries
             # by advancing the cutoff — pass stale bar but skip entry via cap/hint trick
             # the simplest clean path: process but mark stale, callers see it
@@ -866,8 +841,8 @@ def check(db, user_id: int, broker=None) -> dict:
                             "last_minute": last["minute"], "now_minute": minute_now})
             continue
         results.append(process_minute(db, user_id, "paper", idx, bars,
-                                       last["minute"], now, cfg, broker=broker))
-    return {"ok": True, "paused": False, "minute": minute_now, "results": results}
+                                       last["minute"], now, cfg, broker=broker, entries=running))
+    return {"ok": True, "paused": not running, "minute": minute_now, "results": results}
 
 
 # ── read helpers for the UI ─────────────────────────────────────────────
@@ -930,6 +905,9 @@ def today_snapshot(db, user_id: int) -> dict:
                 state = "EXIT SIGNAL"
             detail = (f"#{o.id} {o.direction} from {CFG.hhmm(o.entry_minute or 0)} "
                       f"at {o.entry_spot:g}")
+            if (o.config_snapshot or {}).get("exit_pending"):
+                state = "EXIT PENDING"
+                detail = f"#{o.id} not sold yet: {LIVE.problems.get(f'scalper {o.id}', 'selling')}"
         statuses[idx] = {"state": state, "detail": detail}
 
     opens = _open_trades(db, user_id, "paper")

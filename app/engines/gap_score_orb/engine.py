@@ -37,6 +37,7 @@ from typing import Optional
 
 from app.engines.host import get_logger
 from app.engines import indices as IX
+from app.engines import live_exits as LIVE
 from app.engines.gap_score_orb import config as CFG
 
 logger = get_logger("research.gap_score_orb.engine")
@@ -949,31 +950,35 @@ class Engine:
 
         # SQUARE_OFF_PENDING: confirm exit fill and close.
         if trade.state == "SQUARE_OFF_PENDING":
-            if trade.mode == "paper":
-                # paper already settled in _fire_squareoff
-                return
-            o = _lookup_fill(broker, trade.exit_order_id)
-            if o is None:
-                return
-            status = str((o or {}).get("status") or "").upper()
-            filled = int((o or {}).get("filled_quantity") or 0)
-            avg = (o or {}).get("average_price")
-            if status == "COMPLETE" and filled > 0:
-                trade.exit_fill_price = float(avg or 0) or trade.exit_fill_price
-                trade.exit_spot = _spot_now(broker, trade.index_key) or trade.exit_spot
-                trade.exit_at = now
-                trade.exit_status = "COMPLETE"
-                self._finalize_pnl(trade)
-                trade.state = "CLOSED"
-                session.state = "CLOSED"; session.outcome = "TRADED_CLOSED"
-                _ev(trade, "CLOSED", pnl=trade.net_pnl_inr)
-                _ev(session, "CLOSED")
-            elif status in ("REJECTED", "CANCELLED"):
-                trade.exit_status = status
-                session.state = "EXIT_EXCEPTION"; session.outcome = "EXIT_EXCEPTION"
-                trade.state = "OPEN"
-                _ev(trade, "EXIT_REJECTED", status=status)
-                _ev(session, "EXIT_EXCEPTION")
+            if trade.mode == "live":
+                self._live_exit(db, broker, trade, now, reason="EOD")
+
+    def _live_exit(self, db, broker, trade, now, reason: str) -> None:
+        """Take the next step in selling a live trade. It closes only once it is sold."""
+        from app.engines.gap_score_orb.models import GsoSession
+        session = db.query(GsoSession).filter(GsoSession.id == trade.session_id).first()
+        if trade.state != "SQUARE_OFF_PENDING":
+            trade.state = session.state = "SQUARE_OFF_PENDING"
+            trade.exit_reason = reason
+            _ev(trade, "EXIT_STARTED", reason=reason)
+        position = f"orb {trade.id}"
+        sold = LIVE.sell(broker, position, trade.tradingsymbol, trade.exchange, int(trade.qty), f"GSX-{trade.id}-")
+        if sold is None:
+            why = LIVE.problems.get(position)
+            if why and why != session.note:
+                session.note = why
+                _ev(trade, "NOT_SOLD_YET", why=why)
+            return
+        trade.exit_order_id = sold.order_id
+        trade.exit_fill_price = sold.price or trade.exit_fill_price or trade.entry_fill_price
+        trade.exit_spot = _spot_now(broker, trade.index_key) or trade.entry_spot
+        trade.exit_at = now
+        trade.exit_status = "COMPLETE" if sold.price else "NO_HOLD"
+        self._finalize_pnl(trade)
+        trade.state = session.state = "CLOSED"
+        session.outcome, session.note = "TRADED_CLOSED", None
+        _ev(trade, "CLOSED", pnl=trade.net_pnl_inr)
+        _ev(session, "CLOSED")
 
     def _check_exit_conditions(self, broker, trade, ix_cfg: dict,
                                now, now_min: int, cfg: dict) -> Optional[str]:
@@ -1026,7 +1031,9 @@ class Engine:
             return None
 
     def _fire_squareoff(self, db, broker, trade, now, reason: str):
-        """Fire the SELL for the full remaining qty. Hold-gated for live."""
+        """Settle a paper trade; a live one goes to _live_exit."""
+        if trade.mode == "live":
+            return self._live_exit(db, broker, trade, now, reason)
         tag = f"GSX-{trade.id}-{uuid.uuid4().hex[:6]}"[:28]
         trade.exit_order_tag = tag
         qty = int(trade.qty)
@@ -1165,18 +1172,17 @@ class Engine:
         # Force-close at the best-effort price instead of placing a second sell
         # (that would risk a double-exit and short position).
         if trade.state == "SQUARE_OFF_PENDING":
-            if trade.mode == "live" and broker is not None:
-                held = _held_qty(broker, trade.tradingsymbol)
-                if held is not None and held > 0:
-                    # Still held — the first sell truly didn't land. Try once more.
-                    self._fire_squareoff(db, broker, trade, now, reason="MANUAL_RETRY")
-                    db.commit()
-                    return {"ok": True, "state": trade.state,
-                            "message": "retry sell placed"}
+            if trade.mode == "live":
+                self._live_exit(db, broker, trade, now, reason="MANUAL")
+                db.commit()
+                return {"ok": True, "state": trade.state,
+                        "message": "sold" if trade.state == "CLOSED" else "still selling"}
             self._force_close(db, broker, trade, now, reason="MANUAL_FORCE")
             db.commit()
             return {"ok": True, "state": trade.state,
                     "message": "force-closed at last known price"}
+        if trade.mode == "live" and trade.state == "PENDING_ENTRY":
+            return {"ok": False, "why": "the buy has not filled yet"}
         self._fire_squareoff(db, broker, trade, now, reason="MANUAL")
         db.commit()
         return {"ok": True, "state": trade.state}
@@ -1235,6 +1241,10 @@ class Engine:
                     _ev(t, "STALE_ENTRY_FAILED",
                         why="entry never confirmed by day close")
                     closed.append({"id": t.id, "state": "ENTRY_FAILED"})
+                    continue
+                if t.mode == "live":
+                    self._live_exit(db, broker, t, now, reason="STALE_EOD")
+                    db.commit()
                     continue
                 self._force_close(db, broker, t, now, reason="STALE_EOD")
                 closed.append({"id": t.id, "state": "CLOSED"})

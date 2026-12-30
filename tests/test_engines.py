@@ -8,7 +8,7 @@ import pytest
 from app import config
 from app.broker import Broker, Exchange, OrderRequest, OrderSide
 from app.db.models import OIAutoPosition, OIBiasTick
-from app.engines import bias_tape, runner
+from app.engines import bias_tape, live_exits, runner
 from app.engines import indices as IX
 from app.engines.gap_score_orb import config as ORB_CFG
 from app.engines.gap_score_orb import engine as orb
@@ -63,6 +63,9 @@ class Kite:
     def orders(self):
         return self.sent
 
+    def cancel_order(self, variety, order_id):
+        next(o for o in self.sent if o["order_id"] == order_id)["status"] = "CANCELLED"
+
     def positions(self):
         return {"net": [{"tradingsymbol": s, "exchange": "NFO", "quantity": q, "average_price": 100, "pnl": 0,
                          "product": "NRML"} for s, q in self.held.items()]}
@@ -83,10 +86,10 @@ def world(db, monkeypatch):
         now = datetime(2026, 12, 30, 9, 15)
 
         def run(self, tick, hhmm):
-            h, m = map(int, hhmm.split(":"))
-            self.now = datetime(2026, 12, 30, h, m)
+            h, m, *s = map(int, hhmm.split(":"))
+            self.now = datetime(self.now.year, self.now.month, self.now.day, h, m, *s)
             for limiter in (auto._last_tick, auto._paper_candle_at, auto._paper_scanned_to, scalper._last_minute,
-                            scalper._user_last_check, orb._last_tick):
+                            scalper._user_last_check, scalper._live_last_check, orb._last_tick):
                 limiter.clear()
             return tick(db, 1, Broker(self.kite))
 
@@ -97,7 +100,8 @@ def world(db, monkeypatch):
 
     w = World()
     monkeypatch.setattr(IX, "now_ist", lambda: w.now)
-    contracts._cache.clear()
+    for memory in (contracts._cache, live_exits._attempts, live_exits._waiting_since, live_exits.problems):
+        memory.clear()
     return w
 
 
@@ -166,16 +170,127 @@ def _scalper_live_trade(db, world):
     world.score("10:01", 41)
     world.score("10:02", 42)
     world.run(scalper.ENGINE.check, "10:03")
-    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:03:30")
     return db.query(ScalperTrade).one()
+
+
+def _sells(world):
+    return [o for o in world.kite.sent if o["transaction_type"] == "SELL"]
 
 
 def test_scalper_never_sells_what_was_not_bought(db, world, live):
     world.kite.next_status = "REJECTED"
-    _scalper_live_trade(db, world)
+    t = _scalper_live_trade(db, world)
+    assert t.config_snapshot["mode"] == "paper"
     world.kite.next_status = "COMPLETE"
+    world.score("10:04", 10)
     world.run(scalper.ENGINE.check, "10:05")
-    assert [o["transaction_type"] for o in world.kite.sent] == ["BUY"], "a naked short would follow"
+    assert t.state == "CLOSED"
+    assert _sells(world) == [], "a naked short would follow"
+
+
+def test_scalper_live_exit_uses_the_real_fill(db, world, live):
+    t = _scalper_live_trade(db, world)
+    world.kite.premium = 140
+    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:05")
+    assert t.state == "OPEN", "not closed before Zerodha confirms"
+    world.run(scalper.ENGINE.check, "10:05:05")
+    assert (t.state, t.exit_reason, t.option_exit_premium) == ("CLOSED", "SCORE", 140)
+    assert len(_sells(world)) == 1 and world.kite.held == {"NIFTY24800CE": 0}
+
+
+@pytest.mark.parametrize("failure", ["refused", "rejected"])
+def test_scalper_retries_a_failed_exit_until_sold(db, world, live, failure):
+    t = _scalper_live_trade(db, world)
+    works = world.kite.place_order
+    if failure == "refused":
+        world.kite.place_order = lambda **k: (_ for _ in ()).throw(RuntimeError("RMS"))
+    else:
+        world.kite.next_status = "REJECTED"
+    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:05")
+    for sec in range(5, 60, 5):
+        world.run(scalper.ENGINE.check, f"10:05:{sec:02d}")
+    assert t.state == "OPEN" and world.kite.held == {"NIFTY24800CE": 65}
+    assert len(_sells(world)) <= 5, "retries must slow down"
+    assert "not sold yet" in scalper.today_snapshot(db, 1)["signals"]["NIFTY"]["detail"]
+    world.kite.place_order, world.kite.next_status = works, "COMPLETE"
+    world.score("10:06", 80)    # the exit stands even though the score recovered
+    world.run(scalper.ENGINE.check, "10:07")
+    world.run(scalper.ENGINE.check, "10:07:05")
+    assert (t.state, t.exit_reason) == ("CLOSED", "SCORE")
+    assert world.kite.held == {"NIFTY24800CE": 0}
+
+
+def test_unfilled_exit_is_cancelled_and_resent_never_doubled(db, world, live):
+    t = _scalper_live_trade(db, world)
+    world.kite.next_status = "OPEN"
+    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:05")
+    for sec in (5, 15, 25):
+        world.run(scalper.ENGINE.check, f"10:05:{sec:02d}")
+    assert len(_sells(world)) == 1
+    world.kite.next_status = "COMPLETE"
+    for hhmm in ("10:05:40", "10:05:45", "10:05:50"):
+        world.run(scalper.ENGINE.check, hhmm)
+    assert [o["status"] for o in _sells(world)] == ["CANCELLED", "COMPLETE"]
+    assert t.state == "CLOSED" and world.kite.held == {"NIFTY24800CE": 0}
+
+
+def test_partly_filled_exit_sells_only_the_rest(db, world, live):
+    t = _scalper_live_trade(db, world)
+    world.kite.next_status = "CANCELLED"
+    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:05")
+    _sells(world)[0].update(filled_quantity=40, average_price=100)
+    world.kite.held["NIFTY24800CE"] = 25 + 65       # another engine holds 65 of the same option
+    world.kite.next_status = "COMPLETE"
+    world.run(scalper.ENGINE.check, "10:05:10")
+    world.run(scalper.ENGINE.check, "10:05:15")
+    assert _sells(world)[1]["quantity"] == 25
+    assert t.state == "CLOSED" and world.kite.held == {"NIFTY24800CE": 65}
+
+
+def test_lost_response_to_a_sell_is_not_sent_twice(db, world, live):
+    t = _scalper_live_trade(db, world)
+    works = world.kite.place_order
+
+    def times_out(**order):
+        works(**order)
+        raise TimeoutError
+    world.kite.place_order = times_out
+    world.score("10:04", 10)
+    world.run(scalper.ENGINE.check, "10:05")
+    world.run(scalper.ENGINE.check, "10:05:10")
+    assert len(_sells(world)) == 1 and t.state == "CLOSED"
+
+
+@pytest.mark.parametrize("off", ["scores stop", "entries paused", "index disabled"])
+def test_scalper_squares_off_whatever_else_is_off(db, world, off):
+    world.score("15:10", 41)
+    world.score("15:11", 42)
+    world.run(scalper.ENGINE.check, "15:12")
+    t = db.query(ScalperTrade).one()
+    if off != "scores stop":
+        SCALP_CFG.save(db, 1, {"running": False} if off == "entries paused"
+                       else {"indices": {"NIFTY": {"enabled": False}}})
+        world.score("15:24", 45)
+    world.run(scalper.ENGINE.check, "15:25")
+    assert t.state == "OPEN"
+    world.run(scalper.ENGINE.check, "15:26")
+    assert (t.state, t.exit_reason) == ("CLOSED", "EOD")
+
+
+def test_scalper_target_works_without_scores_but_nothing_is_bought(db, world):
+    SCALP_CFG.save(db, 1, {"indices": {"NIFTY": {"target": {"enabled": True, "unit": "premium_pts", "value": 20}}}})
+    world.score("10:01", 41)
+    world.score("10:02", 42)
+    world.run(scalper.ENGINE.check, "10:03")
+    world.kite.premium = 125
+    world.run(scalper.ENGINE.check, "10:12")
+    [t] = db.query(ScalperTrade).all()
+    assert (t.state, t.exit_reason) == ("CLOSED", "TARGET")
 
 
 # ── ORB ──
@@ -201,6 +316,44 @@ def test_orb_paper_day(db, world):
     world.run(orb.ENGINE.tick, "15:15")
     assert (t.state, t.exit_reason, t.net_pnl_inr) == ("CLOSED", "EOD", (40 - 2) * 65)
     assert world.kite.sent == []
+
+
+def test_orb_bearish_buys_a_put(db, world):
+    world.score("09:19", -12)
+    world.kite.spot = SPOT - 11
+    world.run(orb.ENGINE.tick, "09:40")
+    t = db.query(GsoTrade).filter_by(index_key="NIFTY").one()
+    assert (t.direction, t.state, t.tradingsymbol) == ("PE", "OPEN", "NIFTY25000PE")
+
+
+def test_orb_sells_again_after_a_rejected_exit(db, world, live):
+    t = _orb_until_entry(db, world, "live")
+    world.run(orb.ENGINE.tick, "09:41")
+    world.kite.next_status = "REJECTED"
+    for sec in range(0, 60, 3):
+        world.run(orb.ENGINE.tick, f"15:15:{sec:02d}")
+    assert t.state == "SQUARE_OFF_PENDING" and world.kite.held == {"NIFTY25000CE": 65}
+    assert 2 <= len(_sells(world)) <= 5
+    world.kite.next_status, world.kite.premium = "COMPLETE", 140
+    world.run(orb.ENGINE.tick, "15:17")
+    world.run(orb.ENGINE.tick, "15:17:03")
+    assert (t.state, t.exit_reason, t.exit_fill_price) == ("CLOSED", "EOD", 140)
+    assert world.kite.held == {"NIFTY25000CE": 0}
+    assert db.query(GsoSession).filter_by(index_key="NIFTY").one().state == "CLOSED"
+
+
+def test_orb_position_left_overnight_is_sold_next_morning(db, world, live):
+    t = _orb_until_entry(db, world, "live")
+    world.run(orb.ENGINE.tick, "09:41")
+    world.kite.next_status = "REJECTED"
+    world.run(orb.ENGINE.tick, "15:29")
+    world.kite.sent, world.now = [], datetime(2026, 12, 31)     # Zerodha lists today's orders only
+    world.run(orb.ENGINE.tick, "08:00")
+    assert world.kite.sent == [] and t.state == "SQUARE_OFF_PENDING"
+    world.kite.next_status = "COMPLETE"
+    world.run(orb.ENGINE.tick, "09:15")
+    world.run(orb.ENGINE.tick, "09:15:03")
+    assert t.state == "CLOSED" and world.kite.held == {"NIFTY25000CE": 0}
 
 
 # ── broker ──

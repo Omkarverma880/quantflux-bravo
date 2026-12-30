@@ -3,7 +3,7 @@ Zerodha access for the engines, one Broker per user.
 
 Same interface and order handling as QuantFlux's core/broker.py. Two differences,
 both about never selling twice:
-  * a derivatives SELL is refused beyond the quantity Zerodha says is held
+  * a derivatives SELL is refused beyond what is held and not already being sold
   * GTT read/cancel failures are raised instead of reported as "no GTTs", which
     the engine would answer by placing a second one
 """
@@ -101,8 +101,12 @@ class Broker:
 
     def _assert_held(self, req: OrderRequest) -> None:
         held = sum(p.quantity for p in self.get_positions("net") if p.tradingsymbol == req.tradingsymbol)
-        if req.quantity > held:
-            raise RuntimeError(f"refusing to sell {req.quantity} {req.tradingsymbol}: only {held} held")
+        selling = sum(o["quantity"] - (o.get("filled_quantity") or 0) for o in self.get_orders()
+                      if o["tradingsymbol"] == req.tradingsymbol and o["transaction_type"] == "SELL"
+                      and o["status"] not in ("COMPLETE", "REJECTED", "CANCELLED"))
+        if req.quantity > held - selling:
+            raise RuntimeError(f"refusing to sell {req.quantity} {req.tradingsymbol}: "
+                               f"{held} held, {selling} already being sold")
 
     def cancel_order(self, order_id: str) -> None:
         self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)

@@ -107,6 +107,7 @@ app/
 │   ├── oi_autotrade/ scalper/ gap_score_orb/ indices.py  GENERATED copies, never hand-edit
 │   ├── runner.py          schedules the engines and the tape, 09:15-15:30
 │   ├── bias_tape.py       copies QuantFlux's minute scores into Postgres B
+│   ├── live_exits.py      sells a live position and confirms it
 │   └── host.py market_store.py   what the copies expect from QuantFlux's core
 └── static/
     └── index.html         public landing + sign-in (WebGL hero)
@@ -116,6 +117,7 @@ frontend/                  React app for every signed-in page. Components, theme
                            Build: cd frontend && npm ci && npm run build (Docker does this)
 
 scripts/sync_engines.py       regenerates the engine copies from ../quantflux (reads only)
+scripts/engine_fixes.py       bravo's live-exit fixes, applied by the sync
 
 docs/
 ├── architecture.md              why two apps, data flow, deployment

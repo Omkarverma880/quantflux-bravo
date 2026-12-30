@@ -50,6 +50,7 @@ const STATE_CLS = {
   'LONG ACTIVE': 'bg-sky-500/15 text-sky-300',
   'SHORT ACTIVE': 'bg-amber-500/15 text-amber-300',
   'EXIT SIGNAL': 'bg-orange-500/20 text-orange-300',
+  'EXIT PENDING': 'bg-red-500/20 text-red-300',
 };
 
 const toHHMM = (m) => {

@@ -36,8 +36,7 @@
   Zerodha session, because Kite only returns the current day.
 
 ### Not done
-- Live trading has never been tested against a real broker. The live-mode problems
-  listed in `docs/strategy-rules.md` are open.
+- Live trading has never been tested against a real broker, only simulated.
 - Backtests are not ported: the option price history exists only in QuantFlux.
 - No Telegram alerts.
 - Registration is open to anyone with the URL.

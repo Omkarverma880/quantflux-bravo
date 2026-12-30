@@ -6,12 +6,15 @@ Copy the OI Lab engines from the sibling QuantFlux repo into bravo.
 
 QuantFlux is only ever read. IMPORTS maps its modules onto bravo's; EDITS lists every
 other difference, so together they are the complete list of what is not identical.
-Change a trading rule in QuantFlux, then run this. Never edit the copies by hand.
+Bravo's live-exit fixes are in engine_fixes.py. Change a trading rule in QuantFlux, then run this. Never edit the copies by hand.
 """
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from engine_fixes import CUT, ORB, SCALPER  # noqa: E402
 
 BRAVO = Path(__file__).resolve().parent.parent
 QUANTFLUX = BRAVO.parent / "quantflux"
@@ -79,7 +82,8 @@ EDITS = {
 ''',
         '''        "live_note": ("An index set to live sends REAL orders to Zerodha when the app is out "
                       "of paper mode. Otherwise the signal runs as paper."),
-''')],
+'''), *SCALPER],
+    "app/engines/gap_score_orb/engine.py": ORB,
     # Backtests replay years of option prices that only QuantFlux stores.
     "app/routes/oi_autotrade_routes.py": [
         ("from app.engines.oi_autotrade import backtest as BT\n", ""), (_BACKTEST_CUT, None)],
@@ -96,10 +100,16 @@ def ported(source: str, target: str) -> str:
     text = (QUANTFLUX / source).read_text(encoding="utf-8")
     for old, new in IMPORTS:
         text = text.replace(old, new)
-    for old, new in EDITS.get(target, []):
-        if text.count(old) < 1:
-            raise SystemExit(f"{source} changed: expected text not found for {target}: {old[:60]!r}")
-        text = text[:text.index(old)] + "\n" if new is None else text.replace(old, new)
+    for old, new, *end in EDITS.get(target, []):
+        if text.count(old) != 1:
+            raise SystemExit(f"{source} changed: expected this text once in {target}: {old[:60]!r}")
+        at = text.index(old)
+        if new is None:
+            text = text[:at] + "\n"
+        elif new is CUT:
+            text = text[:at] + text[text.index(end[0], at):]
+        else:
+            text = text.replace(old, new)
     return text
 
 
@@ -113,7 +123,7 @@ def out_of_date() -> list[str]:
 def main() -> int:
     if "--check" in sys.argv:
         stale = out_of_date()
-        print("\n".join(stale) if stale else "engines match QuantFlux")
+        print("\n".join(stale) if stale else "engines match QuantFlux plus the listed fixes")
         return bool(stale)
     for source, target in FILES.items():
         path = BRAVO / target

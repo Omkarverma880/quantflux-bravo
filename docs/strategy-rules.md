@@ -1,7 +1,7 @@
 # Strategy rules
 
 Bravo runs the same three OI Lab engines as QuantFlux. The files are generated
-copies, so **the rules live in QuantFlux's code**:
+copies, so **the trading rules live in QuantFlux's code**:
 
 | Engine | Bravo copy | QuantFlux source |
 |---|---|---|
@@ -14,8 +14,8 @@ copies, so **the rules live in QuantFlux's code**:
 1. Change it in QuantFlux.
 2. Here, run `python scripts/sync_engines.py`, then the tests.
 
-Never edit the copies by hand. `scripts/sync_engines.py` lists every difference
-from QuantFlux, and `tests/test_engine_parity.py` fails when the two drift.
+Never edit the copies by hand. `scripts/sync_engines.py` and `scripts/engine_fixes.py`
+list every difference from QuantFlux, and `tests/test_engine_parity.py` fails when the two drift.
 
 ## Settings
 
@@ -34,13 +34,19 @@ There is no kill switch, risk fence or daily trade cap, by the operator's choice
 (2026-12-30). `app/broker.py` still refuses to sell more of an option or future than
 the account holds.
 
-## Known problems in the copied engines (live mode)
+## Live-exit fixes (bravo only)
 
-These exist in QuantFlux too. Fix them there, then sync.
+`scripts/engine_fixes.py` applies these on top of QuantFlux's code; QuantFlux still has
+the original behaviour (2026-12-30). Entry rules and exit levels are unchanged.
 
-- Scalper: a failed exit sell still marks the trade CLOSED, so the position stays
-  open at Zerodha with nothing managing it.
-- Scalper: does not confirm that the buy filled.
-- Scalper: stops managing open trades, including the 15:25 square-off, if scores stop.
-- ORB: after a rejected exit order, the position is not sold again.
-- ORB: with product = future, a bearish signal buys the future.
+- Scalper and ORB: a live trade closes only when Zerodha shows it sold. A refused,
+  rejected, cancelled or unfilled sell is sent again for what is still held, waiting
+  5, 10, 20, then 30 s between tries (`app/engines/live_exits.py`).
+- Once an exit has started it is completed, even if the score or price recovers.
+- Scalper: a live buy that never filled continues as a paper trade.
+- Scalper: open trades are managed when scores stop, entries are paused or the index is
+  disabled. Without scores only stop, target, max hold and square-off apply.
+- ORB: a live position left from an earlier day is sold when the market opens.
+
+ORB with product = future buys the future on a bearish signal. The operator trades
+options only (bearish buys a put), so this is left as it is: do not use that setting.
