@@ -12,7 +12,7 @@
 ### What works
 - Repo scaffolded, deployed to Railway at
   `https://quantflux-bravo-production.up.railway.app`.
-- Landing page renders at `/` (WebGL hero).
+- Landing page renders at `/` (WebGL hero, Flow scene only).
 - Health: `/api/health` returns ok.
 - **Upstream handshake works:** `/api/upstream/health` returns
   `{"status":"ok","upstream":{"version":"1.0.0",...}}` — so the public-API key,
@@ -23,21 +23,28 @@
   `app/engines/auto_trade.py`. It runs on the background loop every 30 s with
   in-memory positions. Two documented adaptations from the reference are in
   `docs/strategy-rules.md` (signal source = index OI bias; state in memory).
+- **Postgres attached** on Railway and `DATABASE_URL` referenced in the
+  bravo service.
+- **Phase C.1 (DB + models) done.** `app/db/{base,session,models}.py`;
+  five tables (`users`, `zerodha_session`, `watchlist_symbol`,
+  `auto_trade_position`, `auto_trade_event`); created at lifespan.
+- **Phase C.2 (Zerodha login for Account B) done** at the code level:
+  `app/auth.py`, `app/zerodha_auth.py`, `app/routes/auth_routes.py`,
+  SessionMiddleware in `app/server.py`, broker auto-connects from the
+  stored token on startup, landing page has a fade-in sign-in modal
+  that posts to `/api/auth/login`. `/api/engines/status` now also
+  reports `broker_connected`.
 
 ### What does NOT work yet
-- **Sign in button on landing page → nothing happens.** The HTML's hardcoded
-  link goes to `https://www.quantflux.in` (which is the OTHER app). There is
-  no auth / login endpoint on this app yet.
-- **No Zerodha connection for Account B.** `app/broker.py` is a wrapper but
-  `BROKER.connect()` is never called. Consequence: `BROKER.is_connected()`
-  stays false, and `BROKER.place_order()` always short-circuits into a paper
-  fill — even if `PAPER_TRADE=false` is set.
-- **No database.** `DATABASE_URL` is unset on Railway. Auto Trade's position
-  map lives in memory only — a container restart loses all open-position
-  tracking (though broker-side orders at Zerodha would still exist).
+- **The sign-in CTA still 400s** until `KITE_API_KEY`, `KITE_API_SECRET`
+  and `KITE_REDIRECT_URL` are set on Railway, AND the redirect URL is
+  registered in Account B's Zerodha developer console. The response body
+  tells the user exactly what's missing.
 - **No dashboard / no admin UI.** No way to add stocks to the watchlist, flip
   per-stock paper/live toggles, see today's trades, or inspect engine state
   short of hitting `/api/engines/status` by hand.
+- **Auto Trade still uses in-memory positions** (Phase C.3). The DB
+  tables exist but the engine does not read/write them yet.
 - **Scalper and ORB are still stubs** (see `app/engines/scalper.py`,
   `app/engines/orb.py`).
 

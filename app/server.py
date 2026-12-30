@@ -17,10 +17,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
 from app import config, engines
 from app import quantflux_client as api
-from app.db import init_db
+from app.broker import BROKER
+from app.db import get_db_session, init_db
+from app.routes.admin_routes import router as admin_router
+from app.routes.auth_routes import router as auth_router
 from app.routes.engines_routes import router as engines_router
 from app.routes.health_routes import router as health_router
 from app.routes.score_routes import router as score_router
@@ -79,6 +83,23 @@ async def lifespan(_: FastAPI):
     # the first write. Phase C.3+ engines depend on these tables existing.
     init_db()
     logger.info("[LIFESPAN] Database tables verified / created.")
+    # If the operator signed in today already, hydrate BROKER from the
+    # stored access token so engines can place live orders without waiting
+    # for a fresh browser sign-in.
+    try:
+        from app import zerodha_auth
+        db = get_db_session()
+        try:
+            tok = zerodha_auth.today_token(db)
+            if tok:
+                BROKER.connect(tok)
+                logger.info("[LIFESPAN] Broker connected from stored access token.")
+            else:
+                logger.info("[LIFESPAN] No access token for today — broker idle until Sign in.")
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.warning("[LIFESPAN] Broker auto-connect skipped: %s", exc)
     try:
         _log_outbound_ip()
     except Exception as exc:
@@ -115,8 +136,21 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
+# Session cookie for Zerodha-OAuth-bound sessions. ``https_only`` is on
+# because Railway serves the app over TLS; locally the browser sends it
+# over http://localhost too (loopback exception).
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=config.SECRET_KEY,
+    session_cookie="bravo_session",
+    same_site="lax",
+    https_only=not config.APP_URL.startswith("http://localhost"),
+    max_age=60 * 60 * 14,  # 14 h — covers one trading day + a bit of slack
+)
 
 app.include_router(health_router, prefix="/api", tags=["Health"])
+app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(score_router, prefix="/api/score", tags=["Score"])
 app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
 
@@ -130,6 +164,10 @@ if STATIC_DIR.exists():
     @app.get("/")
     def root() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/settings")
+    def settings_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "settings.html")
 else:
     @app.get("/")
     def root() -> dict:

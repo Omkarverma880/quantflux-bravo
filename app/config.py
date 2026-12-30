@@ -49,13 +49,22 @@ if _db.startswith("postgresql://"):
     _db = _db.replace("postgresql://", "postgresql+psycopg2://", 1)
 DATABASE_URL = _db
 
-# ── Zerodha (Account B) ────────────────────────────────────────────────────
+# ── Zerodha (Account B) — fallback only ────────────────────────────────────
+# These are kept for backward compat / bootstrapping. The authoritative
+# source is the UserSettings row in Postgres (edited via /settings), so the
+# user can rotate the API secret without a Railway redeploy. When both are
+# present, the DB wins.
 KITE_API_KEY = _env("KITE_API_KEY")
 KITE_API_SECRET = _env("KITE_API_SECRET")
 KITE_REDIRECT_URL = _env("KITE_REDIRECT_URL", "http://localhost:8000/api/auth/callback")
 
 # ── Auth ───────────────────────────────────────────────────────────────────
 SECRET_KEY = _env("SECRET_KEY", "change-me-in-production")
+# Unlocks /settings. Required to edit Kite credentials in the UI. If unset,
+# the settings page refuses to load — the operator must set a PIN on
+# Railway and re-deploy once. Thereafter, PIN entry happens in the browser
+# and credential changes don't need another redeploy.
+ADMIN_PIN = _env("ADMIN_PIN")
 
 # ── Trading gates — both must be true to send a live order ────────────────
 PAPER_TRADE = _bool("PAPER_TRADE", True)
@@ -90,10 +99,11 @@ def summary() -> dict:
             "version_pinned": QUANTFLUX_API_VERSION,
             "timeout_s": QUANTFLUX_TIMEOUT_S,
         },
-        "zerodha_account_b": {
+        "zerodha_account_b_env_fallback": {
             "api_key": mask(KITE_API_KEY),
             "has_secret": bool(KITE_API_SECRET),
         },
+        "admin_pin_set": bool(ADMIN_PIN),
         "trading": {
             "paper_trade": PAPER_TRADE,
             "trading_enabled": TRADING_ENABLED,

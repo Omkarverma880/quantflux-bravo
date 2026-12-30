@@ -57,6 +57,25 @@ class User(Base):
     updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
 
 
+class UserSettings(Base):
+    """Per-user editable settings. Single-operator for v1 — one row keyed
+    by ``user_id``. Holds the Kite API key (plain) and API secret
+    (Fernet-encrypted) so the operator can rotate credentials from the UI
+    without a Railway redeploy. Both nullable until the operator sets
+    them via ``/settings``.
+    """
+    __tablename__ = "user_settings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     unique=True, nullable=False, index=True)
+    kite_api_key = Column(String(80))
+    # Fernet ciphertext of the Kite API secret — never log, never return
+    # over the wire. ``app.encryption`` handles encrypt/decrypt.
+    kite_api_secret_enc = Column(Text)
+    updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
+
+
 class ZerodhaSession(Base):
     """One row per (user, login_date). Access tokens expire daily on Kite,
     so this table naturally grows one row per day the user signs in.

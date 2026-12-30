@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from app import engines
+from app.broker import BROKER
 
 router = APIRouter()
 
@@ -17,7 +18,10 @@ _BY_NAME = {e.name: e for e in engines.ALL_ENGINES}
 
 @router.get("/status")
 def status_all() -> dict:
-    return {"engines": [e.status() for e in engines.ALL_ENGINES]}
+    return {
+        "broker_connected": BROKER.is_connected(),
+        "engines": [e.status() for e in engines.ALL_ENGINES],
+    }
 
 
 @router.get("/{name}/status")

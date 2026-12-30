@@ -38,7 +38,7 @@ h1{margin:0;font-weight:800;font-size:clamp(32px,5.4vw,52px);line-height:1.05;le
 <div class="ui">
 <header>
   <span class="brand">quantflux-bravo</span>
-  <a class="sign" href="/api/auth/login">Sign in</a>
+  <button class="sign" id="signBtn" type="button" aria-haspopup="dialog" aria-controls="authModal">Sign in</button>
 </header>
 <div class="copy">
   <h1>Automated market trading</h1>
@@ -53,6 +53,79 @@ footer p{margin:0;font-size:13px;color:#93a0bd}
   <p>Drag to turn, tap for ripples. Illustration only, not market data. Trading carries risk of loss.</p>
 </footer>
 </div>
+
+<!-- ─── Zerodha OAuth sign-in modal (fades in over the hero) ──────────────── -->
+<style>
+.authm{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:24px;pointer-events:none}
+.authm.open{display:flex;pointer-events:auto}
+.authm[aria-hidden="false"] .authm-back{opacity:1}
+.authm[aria-hidden="false"] .authm-card{opacity:1;transform:translateY(0) scale(1)}
+.authm-back{position:absolute;inset:0;background:rgba(3,5,15,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .32s ease}
+.authm-card{position:relative;width:min(440px,92vw);padding:40px 34px 28px;border:1px solid var(--line);border-radius:22px;background:radial-gradient(130% 110% at 50% -10%,rgba(37,70,180,.28),transparent 55%),linear-gradient(180deg,rgba(10,16,38,.96),rgba(3,5,15,.96));box-shadow:0 30px 90px -20px rgba(0,0,0,.65),0 0 60px -22px #a78bfa66;opacity:0;transform:translateY(10px) scale(.985);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
+.authm-eyebrow{text-align:center;font-size:11px;font-weight:600;letter-spacing:.42em;color:#7f8ab0;margin:0 0 10px}
+.authm-title{margin:0 0 8px;font-weight:800;font-size:30px;line-height:1.1;letter-spacing:-.025em;text-align:center;background:linear-gradient(90deg,#f3f7ff 10%,#dfe6ff 90%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.authm-sub{margin:0 0 26px;text-align:center;font-size:14px;color:var(--soft)}
+.authm-cta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border:0;border-radius:16px;background:linear-gradient(90deg,#1d4ed8 0%,#0e7490 55%,#7c3aed 100%);color:#fff;font:600 15px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;text-decoration:none;cursor:pointer;transition:filter .18s,transform .08s;box-shadow:0 10px 30px -10px rgba(124,58,237,.6)}
+.authm-cta:hover{filter:brightness(1.1)}
+.authm-cta:active{transform:scale(.98)}
+.authm-cta .arrow{transition:transform .2s ease}
+.authm-cta:hover .arrow{transform:translateX(3px)}
+.authm-note{margin:22px 0 0;text-align:center;font-size:12px;color:#8a94b5;display:flex;align-items:center;justify-content:center;gap:8px}
+.authm-note .dot{width:8px;height:8px;border-radius:50%;background:#34e3a0;box-shadow:0 0 10px #34e3a088}
+.authm-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;background:transparent;color:var(--soft);border:1px solid var(--line);cursor:pointer;font:400 20px/1 system-ui;display:grid;place-items:center;transition:color .2s,border-color .2s}
+.authm-close:hover{color:var(--ink);border-color:var(--hue)}
+.sign.signed-in{background:linear-gradient(90deg,#166534,#15803d)}
+@media (prefers-reduced-motion:reduce){.authm-back,.authm-card{transition:none}}
+</style>
+<div class="authm" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle" aria-hidden="true">
+  <div class="authm-back" data-close></div>
+  <div class="authm-card">
+    <button class="authm-close" type="button" aria-label="Close" data-close>×</button>
+    <p class="authm-eyebrow">ACCESS TERMINAL</p>
+    <h2 class="authm-title" id="authTitle">Welcome back</h2>
+    <p class="authm-sub">Sign in to Account B's trading desk.</p>
+    <a class="authm-cta" href="/api/auth/login">
+      Continue with Zerodha <span class="arrow" aria-hidden="true">→</span>
+    </a>
+    <p class="authm-note"><span class="dot"></span> Secure session · Account B · single operator</p>
+    <p class="authm-note" style="margin-top:6px"><a href="/settings" style="color:#8aa0d9;text-decoration:none">Set / rotate Kite API credentials → Settings</a></p>
+  </div>
+</div>
+<script>
+// Fade-in sign-in modal. Replaces the old direct-link to /api/auth/login so
+// the Zerodha OAuth kickoff feels native to the landing page.
+(function(){
+  const modal = document.getElementById('authModal');
+  const btn = document.getElementById('signBtn');
+  let signedIn = false, profile = null;
+  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.addEventListener('keydown', esc); }
+  function close(){ modal.setAttribute('aria-hidden','true'); setTimeout(()=>modal.classList.remove('open'),320); document.removeEventListener('keydown', esc); }
+  function esc(e){ if(e.key==='Escape') close(); }
+  modal.addEventListener('click', e => { if (e.target && e.target.dataset && 'close' in e.target.dataset) close(); });
+  btn.addEventListener('click', () => {
+    if (signedIn) {
+      if (confirm('Sign out of Account B?')) {
+        fetch('/api/auth/logout', {method:'POST', credentials:'same-origin'})
+          .finally(() => location.reload());
+      }
+      return;
+    }
+    open();
+  });
+  // Probe auth status on load — swap the header pill if the operator is already in.
+  fetch('/api/auth/status', {credentials:'same-origin'})
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      if (!j || !j.authenticated) return;
+      signedIn = true; profile = j.profile || null;
+      const name = (profile && (profile.zerodha_user_name || profile.zerodha_user_id)) || 'Signed in';
+      btn.textContent = name;
+      btn.classList.add('signed-in');
+      btn.title = 'Click to sign out';
+    })
+    .catch(()=>{});
+})();
+</script>
 
 <script>
 {

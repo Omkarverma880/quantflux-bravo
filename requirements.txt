@@ -7,6 +7,14 @@ sqlalchemy==2.0.36
 # psycopg2-binary is Postgres only; local dev uses sqlite and can skip it,
 # but Railway production needs it.
 psycopg2-binary==2.9.10
+# Session-cookie signing — used by starlette's SessionMiddleware. Pinned
+# because starlette doesn't declare it as a hard dep; without it, the
+# middleware raises at startup.
+itsdangerous==2.2.0
+# Fernet symmetric encryption for the Kite API secret at rest. The
+# `cryptography` package is also a transitive dep of kiteconnect's
+# pyotp — pin it explicitly so we don't rely on that chain.
+cryptography>=42,<46
 # Zerodha official SDK
 kiteconnect==5.0.1
 # Dev / test
