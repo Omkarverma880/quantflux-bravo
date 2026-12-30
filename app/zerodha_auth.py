@@ -6,10 +6,8 @@ Each user has their own:
   * ``user_settings`` row with Kite API key (plain) + API secret (encrypted)
   * ``zerodha_session`` rows, one per login day
 
-Kite OAuth needs to route the callback back to the right user. We embed
-``user_id`` inside Kite's ``redirect_params`` when starting the login
-(Kite forwards that value back as a query string on the redirect URL —
-same trick QuantFlux uses).
+The OAuth callback is matched to a user by the signed session cookie, never
+by a user id in the URL, which anyone could edit.
 
 NOTE on BROKER: for this phase BROKER is still a process-level singleton,
 so completing an OAuth for user X reconnects BROKER against X's token.
@@ -21,7 +19,6 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime, timezone
 from typing import Optional, Tuple
-from urllib.parse import quote
 
 from sqlalchemy.orm import Session
 
@@ -99,6 +96,20 @@ def today_token(db: Session, user_id: int) -> Optional[str]:
     return sess.access_token if sess else None
 
 
+def api_key_for(db: Session, user_id: int) -> str:
+    return _resolve_creds(db, user_id)[0]
+
+
+def kite_for_user(db: Session, user_id: int):
+    """KiteConnect authenticated with today's token, or ``None`` if the user
+    has not connected Zerodha today."""
+    token = today_token(db, user_id)
+    if not token:
+        return None
+    from kiteconnect import KiteConnect
+    return KiteConnect(api_key=api_key_for(db, user_id), access_token=token)
+
+
 def any_valid_today_token(db: Session) -> Optional[tuple[int, str]]:
     """Return ``(user_id, token)`` for the first user with a valid token
     today, or ``None``. Used by lifespan broker reconnect."""
@@ -115,11 +126,8 @@ def is_authenticated(db: Session, user_id: int) -> bool:
 
 # ── OAuth flow ───────────────────────────────────────────────────────
 def login_url(db: Session, user_id: int) -> str:
-    """Kite consent URL with ``user_id`` encoded in ``redirect_params``
-    so the callback can resolve which user is signing in."""
-    base = _kite(db, user_id).login_url()
-    sep = "&" if "?" in base else "?"
-    return f"{base}{sep}redirect_params={quote(f'user_id={user_id}')}"
+    """Kite consent URL. The callback identifies the user by session cookie."""
+    return _kite(db, user_id).login_url()
 
 
 def complete_login(db: Session, user_id: int, request_token: str) -> dict:

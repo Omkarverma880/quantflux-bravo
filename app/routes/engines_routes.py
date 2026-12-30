@@ -6,12 +6,12 @@ themselves. This router just flips is_active and reports status.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from app import engines
+from app import auth, engines
 from app.broker import BROKER
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(auth.require_user)])
 
 _BY_NAME = {e.name: e for e in engines.ALL_ENGINES}
 

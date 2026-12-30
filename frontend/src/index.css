@@ -1,0 +1,477 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Theme CSS Variables (RGB channels for Tailwind alpha support) ──
+ *
+ * Six themes. The default ``:root`` block is the original DARK theme — kept here
+ * unchanged so any screen that does not explicitly branch stays visually identical.
+ * Every other theme is an additive override (html.<class>) and never touches an
+ * unrelated variable. Chart components read --chart-* so recharts adapts too.
+ */
+:root {
+  --surface-0: 10 14 23;      /* #0a0e17 */
+  --surface-1: 17 24 39;      /* #111827 */
+  --surface-2: 26 34 52;      /* #1a2234 */
+  --surface-3: 35 47 67;      /* #232f43 */
+  --surface-4: 45 58 82;      /* #2d3a52 */
+  --scrollbar-thumb: #2d3a52;
+  /* chart tokens — read by recharts in XRay2 / Scalper */
+  --chart-grid: #232f43;
+  --chart-axis: #9ca3af;
+  --chart-tooltip: #0b1220;
+  --chart-tooltip-text: #e5e7eb;
+}
+
+/* MIDNIGHT — deep indigo/purple dark */
+html.theme-midnight {
+  --surface-0: 11 7 29;       /* #0b071d */
+  --surface-1: 22 16 45;      /* #16102d */
+  --surface-2: 32 23 60;      /* #20173c */
+  --surface-3: 50 36 86;      /* #322456 */
+  --surface-4: 70 50 112;     /* #463270 */
+  --scrollbar-thumb: #4a3380;
+  --chart-grid: #322456;
+  --chart-axis: #b5a3d1;
+  --chart-tooltip: #110a28;
+  --chart-tooltip-text: #ece6ff;
+}
+
+/* NORD — nordic cool blue */
+html.theme-nord {
+  --surface-0: 17 23 32;      /* #111720 */
+  --surface-1: 30 37 48;      /* #1e2530 */
+  --surface-2: 41 52 69;      /* #293445 */
+  --surface-3: 55 66 82;      /* #374252 */
+  --surface-4: 76 86 106;     /* #4c566a */
+  --scrollbar-thumb: #4c566a;
+  --chart-grid: #374252;
+  --chart-axis: #a4b4c8;
+  --chart-tooltip: #161c25;
+  --chart-tooltip-text: #eceff4;
+}
+
+/* MOCHA — warm brown sepia dark */
+html.theme-mocha {
+  --surface-0: 24 17 13;      /* #18110d */
+  --surface-1: 36 26 20;      /* #241a14 */
+  --surface-2: 50 37 28;      /* #32251c */
+  --surface-3: 70 52 40;      /* #463428 */
+  --surface-4: 100 76 58;     /* #644c3a */
+  --scrollbar-thumb: #6b4d3a;
+  --chart-grid: #463428;
+  --chart-axis: #d4b89c;
+  --chart-tooltip: #1c1310;
+  --chart-tooltip-text: #f5e6d3;
+}
+
+/* BHAGWA — saffron / deep orange (punchy, high-energy) */
+html.theme-bhagwa {
+  --surface-0: 24 11 3;       /* #180b03 */
+  --surface-1: 42 19 6;       /* #2a1306 */
+  --surface-2: 60 28 11;      /* #3c1c0b */
+  --surface-3: 92 46 19;      /* #5c2e13 — bronze borders */
+  --surface-4: 140 72 30;     /* #8c481e */
+  --scrollbar-thumb: #ff7a1a;
+  --chart-grid: #5c2e13;
+  --chart-axis: #ffb34a;
+  --chart-tooltip: #1a0a02;
+  --chart-tooltip-text: #ffe4bf;
+}
+
+/* NEON — cyberpunk magenta × cyan on deep black-purple */
+html.theme-neon {
+  --surface-0: 6 2 20;        /* #060214 */
+  --surface-1: 14 6 36;       /* #0e0624 */
+  --surface-2: 24 11 56;      /* #180b38 */
+  --surface-3: 70 22 110;     /* #46166e */
+  --surface-4: 130 44 176;    /* #822cb0 */
+  --scrollbar-thumb: #ff2bd6;
+  --chart-grid: #46166e;
+  --chart-axis: #00e5ff;
+  --chart-tooltip: #0a0320;
+  --chart-tooltip-text: #ffd4f5;
+}
+
+/* ROYAL GOLD — deep indigo/purple with regal gold */
+html.theme-royal {
+  --surface-0: 10 7 22;       /* #0a0716 */
+  --surface-1: 22 14 44;      /* #160e2c */
+  --surface-2: 32 20 62;      /* #20143e */
+  --surface-3: 72 42 108;     /* #482a6c */
+  --surface-4: 110 76 170;    /* #6e4caa */
+  --scrollbar-thumb: #d4af37;
+  --chart-grid: #3f2676;
+  --chart-axis: #f2c94c;
+  --chart-tooltip: #0f0a22;
+  --chart-tooltip-text: #ffe9a8;
+}
+
+/* CRIMSON — wine red + gold trim */
+html.theme-crimson {
+  --surface-0: 16 4 6;        /* #100406 */
+  --surface-1: 40 10 16;      /* #280a10 */
+  --surface-2: 58 16 22;      /* #3a1016 */
+  --surface-3: 96 24 36;      /* #601824 */
+  --surface-4: 158 42 58;     /* #9e2a3a */
+  --scrollbar-thumb: #d4af37;
+  --chart-grid: #601824;
+  --chart-axis: #f2c94c;
+  --chart-tooltip: #140406;
+  --chart-tooltip-text: #ffe4c7;
+}
+
+/* EMERALD — deep jade with gold */
+html.theme-emerald {
+  --surface-0: 3 15 11;       /* #030f0b */
+  --surface-1: 7 32 24;       /* #072018 */
+  --surface-2: 11 48 36;      /* #0b3024 */
+  --surface-3: 18 80 60;      /* #12503c */
+  --surface-4: 32 130 100;    /* #208264 */
+  --scrollbar-thumb: #d4af37;
+  --chart-grid: #12503c;
+  --chart-axis: #f2c94c;
+  --chart-tooltip: #04120d;
+  --chart-tooltip-text: #d1fbe5;
+}
+
+html.light {
+  --surface-0: 243 244 246;   /* #f3f4f6 — warm gray bg */
+  --surface-1: 255 255 255;   /* #ffffff — cards */
+  --surface-2: 249 250 251;   /* #f9fafb — inputs / nested */
+  --surface-3: 209 213 219;   /* #d1d5db — borders (stronger) */
+  --surface-4: 156 163 175;   /* #9ca3af — heavy borders */
+  --scrollbar-thumb: #9ca3af;
+  --chart-grid: #e5e7eb;
+  --chart-axis: #374151;
+  --chart-tooltip: #ffffff;
+  --chart-tooltip-text: #111827;
+}
+
+/* SOLAR — warm cream light (readable, higher-contrast than plain light) */
+html.theme-solar {
+  --surface-0: 251 245 232;   /* #fbf5e8 — warm cream bg */
+  --surface-1: 255 251 240;   /* #fffbf0 — cards */
+  --surface-2: 248 240 221;   /* #f8f0dd — nested */
+  --surface-3: 212 192 150;   /* #d4c096 — borders, stronger for readability */
+  --surface-4: 159 131 73;    /* #9f8349 — heavy borders */
+  --scrollbar-thumb: #b5985c;
+  --chart-grid: #e8dcc2;
+  --chart-axis: #4a3b1f;
+  --chart-tooltip: #fffbf0;
+  --chart-tooltip-text: #2a1f0c;
+}
+
+/* ── Light & solar text overrides ── (apply to BOTH, keyed on html.light) */
+html.light .text-white    { color: #111827; }
+html.light .text-gray-100 { color: #1f2937; }
+html.light .text-gray-200 { color: #374151; }
+html.light .text-gray-300 { color: #4b5563; }
+html.light .text-gray-400 { color: #6b7280; }
+html.light .text-gray-500 { color: #6b7280; }
+html.light .text-gray-600 { color: #9ca3af; }
+html.light .text-gray-700 { color: #d1d5db; }
+html.light .placeholder-gray-500::placeholder { color: #9ca3af; }
+html.light .border-gray-600\/30 { border-color: rgb(209 213 219 / 0.4); }
+/* Readability nudge: numeric mono values, headings and emphasis need darker ink */
+html.light .mono { color: #0b1220; }
+html.light .font-semibold, html.light .font-bold { color: #0b1220; }
+/* Readable bright-color overrides in light / solar — tone emeralds and oranges down so
+   numbers against white backgrounds don't glow illegibly */
+html.light .text-emerald-300, html.light .text-emerald-400 { color: #047857; }
+html.light .text-red-300, html.light .text-red-400 { color: #b91c1c; }
+html.light .text-orange-300, html.light .text-orange-400 { color: #c2410c; }
+html.light .text-amber-200, html.light .text-amber-300, html.light .text-amber-400 { color: #92400e; }
+html.light .text-sky-300, html.light .text-sky-400 { color: #0369a1; }
+html.light .text-brand-300, html.light .text-brand-400 { color: #1d4ed8; }
+
+/* SOLAR — slightly warmer ink */
+html.theme-solar .text-white, html.theme-solar .text-gray-100 { color: #2a1f0c; }
+html.theme-solar .mono { color: #2a1f0c; }
+html.theme-solar .input-field { background-color: #fffbf0; color: #2a1f0c; }
+
+/* ── FONT PUNCH — global text crispness so every theme reads sharp ──
+ * Font smoothing lifts the apparent weight; a touch more tracking on headings and
+ * mono numbers makes them feel punchier without changing any component. */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+.mono { letter-spacing: -0.01em; font-variant-numeric: tabular-nums lining-nums; font-weight: 500; }
+.font-bold  { letter-spacing: -0.015em; }
+.font-semibold { letter-spacing: -0.01em; }
+
+/* Punchy dark themes — lift generic gray text so the warm palettes don't wash it out.
+   The brand coloured text classes are left alone; only the neutral grays are nudged. */
+html.theme-bhagwa .text-gray-100,
+html.theme-bhagwa .text-gray-200,
+html.theme-crimson .text-gray-100,
+html.theme-crimson .text-gray-200 { color: #fff3e0; font-weight: 500; }
+html.theme-royal .text-gray-100,
+html.theme-royal .text-gray-200,
+html.theme-emerald .text-gray-100,
+html.theme-emerald .text-gray-200 { color: #fff6d1; font-weight: 500; }
+html.theme-neon .text-gray-100,
+html.theme-neon .text-gray-200 { color: #ffe0f8; font-weight: 500; }
+/* Mono numbers in punchy themes — give them a touch more weight so they punch */
+html.theme-bhagwa .mono, html.theme-crimson .mono, html.theme-royal .mono,
+html.theme-emerald .mono, html.theme-neon .mono { font-weight: 600; }
+/* Brand ink in each punchy theme — tinted to match the palette */
+html.theme-royal .text-brand-300, html.theme-royal .text-brand-400,
+html.theme-crimson .text-brand-300, html.theme-crimson .text-brand-400,
+html.theme-emerald .text-brand-300, html.theme-emerald .text-brand-400 { color: #f2c94c; }
+html.theme-bhagwa .text-brand-300, html.theme-bhagwa .text-brand-400 { color: #ffb84d; }
+html.theme-neon .text-brand-300, html.theme-neon .text-brand-400 { color: #00e5ff; text-shadow: 0 0 8px rgba(0,229,255,0.6); }
+
+/* Light-mode card depth & shadows */
+html.light .card,
+html.light .card-hover {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+}
+html.light .card-hover:hover {
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.08);
+}
+html.light .shadow-lg { --tw-shadow-color: rgb(0 0 0 / 0.08) !important; }
+
+/* Light-mode colored backgrounds — slightly richer */
+html.light .bg-green-500\/5  { background-color: rgb(34 197 94 / 0.08); }
+html.light .bg-green-500\/10 { background-color: rgb(34 197 94 / 0.1); }
+html.light .bg-red-500\/5    { background-color: rgb(239 68 68 / 0.08); }
+html.light .bg-red-500\/10   { background-color: rgb(239 68 68 / 0.1); }
+html.light .bg-yellow-500\/5 { background-color: rgb(234 179 8 / 0.08); }
+html.light .bg-yellow-500\/10{ background-color: rgb(234 179 8 / 0.1); }
+html.light .bg-brand-600\/15 { background-color: rgb(17 137 252 / 0.12); }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 3px;
+}
+
+@layer components {
+  .card {
+    @apply bg-surface-1 border border-surface-3 rounded-xl p-5;
+  }
+  .card-hover {
+    @apply card transition-all duration-200 hover:border-brand-600/40 hover:shadow-lg hover:shadow-brand-900/10;
+  }
+  .btn-primary {
+    @apply px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-lg transition-colors duration-150;
+  }
+  .btn-danger {
+    @apply px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg transition-colors duration-150;
+  }
+  .btn-ghost {
+    @apply px-4 py-2 text-gray-400 hover:text-white hover:bg-surface-3 font-medium rounded-lg transition-colors duration-150;
+  }
+  .badge {
+    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+  .badge-green {
+    @apply badge bg-green-500/15 text-green-400 border border-green-500/20;
+  }
+  .badge-red {
+    @apply badge bg-red-500/15 text-red-400 border border-red-500/20;
+  }
+  .badge-yellow {
+    @apply badge bg-yellow-500/15 text-yellow-400 border border-yellow-500/20;
+  }
+  .badge-blue {
+    @apply badge bg-brand-500/15 text-brand-400 border border-brand-500/20;
+  }
+  .mono {
+    @apply font-['JetBrains_Mono'];
+  }
+  .input-field {
+    @apply bg-surface-2 border border-surface-3 rounded-lg px-3 py-2.5 text-sm text-white
+           placeholder-gray-500 outline-none transition-colors duration-150
+           focus:border-brand-500/60 focus:ring-1 focus:ring-brand-500/30;
+  }
+  /* In light / solar, the Tailwind 'text-white' on .input-field becomes dark ink so
+     typed values stay legible — the html.light override above handles the class. */
+  .btn-secondary {
+    @apply px-4 py-2.5 bg-surface-2 border border-surface-3 text-gray-300 hover:text-white
+           hover:border-brand-500/40 font-medium rounded-lg transition-colors duration-150;
+  }
+}
+
+/* ── Toast slide-in animation ── */
+@keyframes toast-slide-in {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes toast-slide-out {
+  from { transform: translateX(0);    opacity: 1; }
+  to   { transform: translateX(100%); opacity: 0; }
+}
+.toast-enter {
+  animation: toast-slide-in 0.3s ease-out forwards;
+}
+.toast-exit {
+  animation: toast-slide-out 0.3s ease-in forwards;
+}
+
+/* ── Skeleton pulse ── */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.4; }
+  50%      { opacity: 0.7; }
+}
+.animate-skeleton {
+  animation: skeleton-pulse 1.5s ease-in-out infinite;
+}
+
+/* ── Level-touch blink (My Equity Workspace) ──
+   A row blinks while price sits on one of your research levels. Held to a gentle
+   background wash so a whole screen of rows never becomes unreadable. */
+@keyframes qf-row-blink {
+  0%, 100% { background-color: rgb(245 158 11 / 0.05); }
+  50%      { background-color: rgb(245 158 11 / 0.22); }
+}
+.row-blink {
+  animation: qf-row-blink 1.3s ease-in-out infinite;
+}
+@keyframes qf-dot-blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.15; }
+}
+.dot-blink {
+  animation: qf-dot-blink 1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-blink, .dot-blink { animation: none; background-color: rgb(245 158 11 / 0.14); }
+}
+
+
+/* Hunter: the stock tile slides in from the right */
+@keyframes slideIn {
+  from { transform: translateX(18px); opacity: .6; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+/* ── Sidebar nav scrollbar — thinner, subtler than the default global style
+     and only inside the nav scroll container so other panes are unaffected. */
+.qf-sidebar-scroll::-webkit-scrollbar { width: 4px; }
+.qf-sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+.qf-sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.15);
+  border-radius: 2px;
+}
+.qf-sidebar-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.3); }
+.qf-sidebar-scroll { scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.15) transparent; }
+
+/* ── Login force-dark scope ──
+ * The Login page always renders with its curated dark palette, no matter which
+ * theme the user picked for the authed app. These overrides use !important so
+ * any theme class on <html> cannot bleed through and wash the page out. */
+.login-force-dark {
+  --surface-0: 10 14 23 !important;
+  --surface-1: 17 24 39 !important;
+  --surface-2: 26 34 52 !important;
+  --surface-3: 35 47 67 !important;
+  --surface-4: 45 58 82 !important;
+  --chart-grid: #232f43 !important;
+  --chart-axis: #9ca3af !important;
+  --chart-tooltip: #0b1220 !important;
+  --chart-tooltip-text: #e5e7eb !important;
+  color-scheme: dark;
+}
+.login-force-dark .text-white     { color: #ffffff !important; }
+.login-force-dark .text-gray-100  { color: #f3f4f6 !important; }
+.login-force-dark .text-gray-200  { color: #e5e7eb !important; }
+.login-force-dark .text-gray-300  { color: #d1d5db !important; }
+.login-force-dark .text-gray-400  { color: #9ca3af !important; }
+.login-force-dark .text-gray-500  { color: #6b7280 !important; }
+.login-force-dark .text-brand-300 { color: #60a5fa !important; text-shadow: none !important; }
+.login-force-dark .text-brand-400 { color: #3b82f6 !important; text-shadow: none !important; }
+.login-force-dark .text-brand-500 { color: #2563eb !important; }
+.login-force-dark .text-brand-600 { color: #1d4ed8 !important; }
+.login-force-dark .text-amber-100, .login-force-dark .text-amber-200,
+.login-force-dark .text-amber-300, .login-force-dark .text-amber-400 { color: #fcd34d !important; }
+.login-force-dark .mono { color: inherit !important; font-weight: 500 !important; }
+
+/* Glass card — translucent with backdrop blur. Scoped to .glass-card so other
+   uses of .card throughout the app stay untouched. */
+.glass-card {
+  position: relative;
+  background: linear-gradient(145deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02));
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 18px;
+  box-shadow:
+    0 20px 60px -20px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.glass-card::before {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(1200px 400px at -10% -40%, rgba(59,130,246,0.18), transparent 50%),
+              radial-gradient(900px 350px at 120% 120%, rgba(168,85,247,0.14), transparent 55%);
+  opacity: 0.9;
+}
+.glass-input {
+  background: rgba(10, 16, 32, 0.45) !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  backdrop-filter: blur(8px);
+  color: #f3f4f6 !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.glass-input::placeholder { color: rgba(203,213,225,0.55) !important; }
+.glass-input:focus {
+  border-color: rgba(96,165,250,0.6) !important;
+  box-shadow: 0 0 0 3px rgba(96,165,250,0.18), 0 0 20px rgba(59,130,246,0.2);
+  background: rgba(10, 16, 32, 0.6) !important;
+}
+.glass-btn-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #1e40af 60%, #7c3aed 100%) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255,255,255,0.14) !important;
+  box-shadow: 0 10px 30px -10px rgba(59,130,246,0.6), inset 0 1px 0 rgba(255,255,255,0.18);
+  transition: transform 140ms ease, box-shadow 160ms ease, filter 160ms ease;
+}
+.glass-btn-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.glass-btn-primary:active { transform: translateY(0); filter: brightness(0.96); }
+
+/* ── Floating emoji / sparkle motion for the login page ── */
+@keyframes qf-float-up {
+  0%   { transform: translate3d(0, 0, 0) rotate(0);    opacity: 0; }
+  10%  { opacity: 0.55; }
+  60%  { opacity: 0.55; }
+  100% { transform: translate3d(0, -140px, 0) rotate(18deg); opacity: 0; }
+}
+.qf-float {
+  position: absolute; will-change: transform, opacity;
+  animation: qf-float-up linear infinite;
+  pointer-events: none; user-select: none;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+}
+@keyframes qf-pulse-slow {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50%      { opacity: 0.7;  transform: scale(1.06); }
+}
+.qf-pulse-slow { animation: qf-pulse-slow 6s ease-in-out infinite; }
+
+@keyframes qf-shimmer {
+  0%   { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+.qf-shimmer-text {
+  background: linear-gradient(90deg, #60a5fa 0%, #c4b5fd 20%, #fff 40%, #c4b5fd 60%, #60a5fa 80%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: qf-shimmer 6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .qf-float, .qf-pulse-slow, .qf-shimmer-text { animation: none; }
+}

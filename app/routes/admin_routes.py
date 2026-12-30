@@ -112,9 +112,10 @@ def save_credentials(body: SaveCredsBody,
                      user_id: int = Depends(auth.require_user),
                      db: Session = Depends(get_db)):
     row = _get_or_create_settings(db, user_id)
-    if body.api_key is not None:
-        row.kite_api_key = body.api_key.strip() or None
-    if body.api_secret:
+    # Blank means "unchanged"; removing credentials is what DELETE is for.
+    if body.api_key and body.api_key.strip():
+        row.kite_api_key = body.api_key.strip()
+    if body.api_secret and body.api_secret.strip():
         row.kite_api_secret_enc = encrypt_value(body.api_secret.strip())
     db.commit()
     db.refresh(row)

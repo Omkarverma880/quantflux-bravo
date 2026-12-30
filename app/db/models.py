@@ -133,6 +133,34 @@ class WatchlistSymbol(Base):
     )
 
 
+class OrderHistory(Base):
+    """Every Zerodha order seen for a user. Kite forgets orders overnight, so
+    this table is the only source for lifetime analytics."""
+    __tablename__ = "order_history"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    order_id = Column(String(50), nullable=False)
+    order_date = Column(Date, nullable=False)
+    order_time = Column(DateTime)  # IST, as Kite reports it
+    tradingsymbol = Column(String(100), nullable=False)
+    exchange = Column(String(10))
+    transaction_type = Column(String(10), nullable=False)
+    quantity = Column(Integer, nullable=False)
+    filled_quantity = Column(Integer, nullable=False, default=0)
+    price = Column(Float)
+    average_price = Column(Float)
+    status = Column(String(40))
+    tag = Column(String(50))
+    order_type = Column(String(20))
+    product = Column(String(10))
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "order_id", name="uq_oh_user_order"),
+        Index("ix_oh_user_date", "user_id", "order_date"),
+    )
+
+
 class AutoTradePosition(Base):
     """One Auto Trade position. Lifecycle: PENDING → OPEN → CLOSED (or FAILED).
 

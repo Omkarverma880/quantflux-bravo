@@ -48,12 +48,10 @@ class Broker:
     def is_connected(self) -> bool:
         return self._access_token is not None
 
-    def connect(self, access_token: str) -> None:
-        """Called after the OAuth callback hands us a fresh access token."""
+    def connect(self, access_token: str, api_key: str) -> None:
+        """``api_key`` must be the key the token was issued for."""
         from kiteconnect import KiteConnect  # local import keeps boot time low
-        if not config.KITE_API_KEY:
-            raise RuntimeError("KITE_API_KEY (Account B) not configured")
-        self._kite = KiteConnect(api_key=config.KITE_API_KEY)
+        self._kite = KiteConnect(api_key=api_key)
         self._kite.set_access_token(access_token)
         self._access_token = access_token
         logger.info("Broker connected for Account B")

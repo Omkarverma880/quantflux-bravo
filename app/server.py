@@ -15,14 +15,15 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import config, engines
+from app import account, config, engines
 from app import quantflux_client as api
 from app.broker import BROKER
 from app.db import get_db_session, init_db
+from app.routes.account_routes import router as account_router
 from app.routes.admin_routes import router as admin_router
 from app.routes.auth_routes import router as auth_router
 from app.routes.engines_routes import router as engines_router
@@ -95,7 +96,7 @@ async def lifespan(_: FastAPI):
             pair = zerodha_auth.any_valid_today_token(db)
             if pair:
                 uid, tok = pair
-                BROKER.connect(tok)
+                BROKER.connect(tok, zerodha_auth.api_key_for(db, uid))
                 logger.info("[LIFESPAN] Broker connected from stored token (user_id=%s).", uid)
             else:
                 logger.info("[LIFESPAN] No access token for today — broker idle until a user signs in.")
@@ -112,14 +113,12 @@ async def lifespan(_: FastAPI):
     except Exception as exc:
         logger.warning("upstream check failed: %s", exc)
 
-    task = asyncio.create_task(_engine_loop())
+    tasks = [asyncio.create_task(_engine_loop()), asyncio.create_task(account.capture_loop())]
     logger.info("ready")
     yield
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
     api.close()
     logger.info("shut down")
 
@@ -154,37 +153,38 @@ app.add_middleware(
 app.include_router(health_router, prefix="/api", tags=["Health"])
 app.include_router(user_router, prefix="/api/user", tags=["User"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
+app.include_router(account_router, prefix="/api/account", tags=["Account"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
 app.include_router(score_router, prefix="/api/score", tags=["Score"])
 app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
 
 
-# ── landing page ────────────────────────────────────────────────────────────
-STATIC_DIR = config.STATIC_DIR
+# ── pages ───────────────────────────────────────────────────────────────────
+# "/" is the public landing page; every signed-in page is the React app built
+# from frontend/ (the Dockerfile runs that build).
+FRONTEND_DIST = config.BASE_DIR / "frontend" / "dist"
 
-if STATIC_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
+app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets"), check_dir=False), name="assets")
 
-    @app.get("/")
-    def root() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
 
-    @app.get("/settings")
-    def settings_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "settings.html")
+@app.get("/")
+def root() -> FileResponse:
+    return FileResponse(config.STATIC_DIR / "index.html")
 
-    @app.get("/dashboard")
-    def dashboard_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "dashboard.html")
 
-    @app.get("/oi-xray")
-    def oi_xray_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "oi-xray.html")
-else:
-    @app.get("/")
-    def root() -> dict:
-        return {
-            "status": "ok",
-            "service": "quantflux-bravo",
-            "note": "landing page not found; put it at app/static/index.html",
-        }
+@app.get("/oi-xray")
+def old_oi_page() -> RedirectResponse:
+    return RedirectResponse("/index-strategy/oi-lab")
+
+
+@app.get("/dashboard")
+@app.get("/index-strategy/oi-lab")
+@app.get("/history")
+@app.get("/settings")
+def react_app():
+    index = FRONTEND_DIST / "index.html"
+    if not index.exists():
+        return HTMLResponse("Frontend not built. Run: cd frontend && npm ci && npm run build", status_code=503)
+    # Asset filenames are hashed, so only the HTML must never be cached.
+    return FileResponse(index, headers={"Cache-Control": "no-cache"})

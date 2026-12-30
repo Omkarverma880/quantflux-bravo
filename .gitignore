@@ -37,6 +37,7 @@ data/
 Thumbs.db
 
 # Build artefacts
+node_modules/
 dist/
 build/
 *.dist-info/

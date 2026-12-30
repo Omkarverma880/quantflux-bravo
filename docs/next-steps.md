@@ -35,18 +35,22 @@
   that posts to `/api/auth/login`. `/api/engines/status` now also
   reports `broker_connected`.
 
+- **React frontend** (`frontend/`, copied from QuantFlux): Dashboard, OI Lab
+  (Score Bias), Trade History, Settings, all themes.
+- **Account data** (`app/account.py`, read-only): funds, positions, day P&L.
+  Orders are archived to `order_history` every 10 min while a user has a
+  Zerodha session, because Kite only returns the current day.
+
 ### What does NOT work yet
-- **The sign-in CTA still 400s** until `KITE_API_KEY`, `KITE_API_SECRET`
-  and `KITE_REDIRECT_URL` are set on Railway, AND the redirect URL is
-  registered in Account B's Zerodha developer console. The response body
-  tells the user exactly what's missing.
-- **No dashboard / no admin UI.** No way to add stocks to the watchlist, flip
-  per-stock paper/live toggles, see today's trades, or inspect engine state
-  short of hitting `/api/engines/status` by hand.
-- **Auto Trade still uses in-memory positions** (Phase C.3). The DB
-  tables exist but the engine does not read/write them yet.
-- **Scalper and ORB are still stubs** (see `app/engines/scalper.py`,
-  `app/engines/orb.py`).
+- **Kill switch, P&L fence, day-loss control, auto-squareoff** are not ported.
+  They send orders: port QuantFlux's MARKET-to-protected-LIMIT conversion
+  (`core/broker.py::_live_order`) and test it first.
+- **OI Lab Auto Trade / Scalper / ORB** are not ported. The Auto Trade tab in
+  QuantFlux's OI Lab is `research/oi_autotrade` (index options, call/put), NOT
+  `research/equity_autotrade` which `app/engines/auto_trade.py` was ported from.
+- **`app/engines/auto_trade.py` keeps positions in memory** (Phase C.3).
+- **`BROKER` is one shared object**: the last user to connect Zerodha owns it.
+  Must become per-user before any engine trades live.
 
 ---
 

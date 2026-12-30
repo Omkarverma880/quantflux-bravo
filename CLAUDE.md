@@ -95,7 +95,9 @@ app/
 ├── config.py              env loader — single source of truth for settings
 ├── quantflux_client.py    HTTP client for /api/public/v1/* (httpx, retries,
 │                          pins API_VERSION, 10 s timeout, bearer auth)
-├── broker.py              thin wrapper around kiteconnect for Account B
+├── broker.py              order gateway used by the engines
+├── account.py             read-only funds / positions / P&L + order-history archive
+├── zerodha_auth.py        per-user Kite credentials, tokens, OAuth
 ├── routes/
 │   ├── health_routes.py   GET /api/health
 │   ├── score_routes.py    GET /api/score/latest → proxies to QuantFlux
@@ -106,7 +108,11 @@ app/
 │   ├── scalper.py         scalp engine (STUB)
 │   └── orb.py             opening-range breakout (STUB)
 └── static/
-    └── index.html         landing page (WebGL hero)
+    └── index.html         public landing + sign-in (WebGL hero)
+
+frontend/                  React app for every signed-in page. Components, themes and
+                           analytics are COPIED from ../quantflux/frontend (user approved).
+                           Build: cd frontend && npm ci && npm run build (Docker does this)
 
 docs/
 ├── architecture.md              why two apps, data flow, deployment
@@ -136,6 +142,7 @@ suggesting any code change.
 | Add a new endpoint to the public API                 | **QuantFlux repo**, then update the contract   |
 | Change Account B broker behaviour                    | `app/broker.py`                                |
 | Change what the landing shows                        | `app/static/index.html`                        |
+| Change any signed-in page                            | `frontend/src/`                                |
 | Add a new engine's schedule/trigger                  | `app/server.py` background loop                |
 
 ## What NOT to do
