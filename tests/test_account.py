@@ -41,6 +41,12 @@ def order(oid, side, price, status="COMPLETE", when=None):
             "quantity": 50, "average_price": price, "status": status, "order_timestamp": when or datetime.now()}
 
 
+def allow_trading(db, uid):
+    user = db.get(models.User, uid)
+    user.status, user.access = "approved", ["score", "trading"]
+    db.commit()
+
+
 @pytest.fixture
 def client(db):
     app = FastAPI()
@@ -114,6 +120,7 @@ def test_account_and_engine_routes_need_sign_in(client):
 
 
 def test_blank_api_key_does_not_erase_saved_key(client, db):
+    allow_trading(db, 1)
     client.post("/test-login/1")
     client.put("/admin/kite-credentials", json={"api_key": "KEY123", "api_secret": "s1"})
     client.put("/admin/kite-credentials", json={"api_key": "", "api_secret": "s2"})
@@ -126,6 +133,7 @@ def test_callback_uses_cookie_user_not_the_url(client, db, monkeypatch):
                         lambda db, uid, token: seen.update(uid=uid) or {"access_token": "tok", "zerodha_user_name": "<b>x</b>"})
     url = "/auth/callback?status=success&request_token=r&user_id=2&redirect_params=user_id%3D2"
     assert client.get(url).status_code == 400
+    allow_trading(db, 1)
     client.post("/test-login/1")
     client.put("/admin/kite-credentials", json={"api_key": "KEY123", "api_secret": "s"})
     page = client.get(url)

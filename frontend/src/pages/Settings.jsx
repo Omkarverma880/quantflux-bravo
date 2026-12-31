@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle, Copy, Eye, EyeOff, Key, LogIn, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Copy, Eye, EyeOff, Key, Lock, LogIn, Save, Trash2 } from 'lucide-react';
 import { api, openZerodhaLogin } from '../api';
+import { useAuth } from '../AuthContext';
 import { useToast } from '../ToastContext';
 
-function SecretInput({ id, label, hint, value, onChange, placeholder }) {
+function SecretInput({ id, label, hint, value, onChange, placeholder, autoComplete = 'new-password' }) {
   const [show, setShow] = useState(false);
   const Icon = show ? EyeOff : Eye;
   return (
@@ -12,7 +13,7 @@ function SecretInput({ id, label, hint, value, onChange, placeholder }) {
         {label} {hint && <span className="text-xs text-gray-500">{hint}</span>}
       </label>
       <div className="relative">
-        <input id={id} type={show ? 'text' : 'password'} value={value} placeholder={placeholder} autoComplete="new-password"
+        <input id={id} type={show ? 'text' : 'password'} value={value} placeholder={placeholder} autoComplete={autoComplete}
                onChange={(e) => onChange(e.target.value)} className="input-field w-full pr-11" />
         <button type="button" onClick={() => setShow(!show)} aria-label={show ? `Hide ${label}` : `Show ${label}`}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white">
@@ -23,7 +24,43 @@ function SecretInput({ id, label, hint, value, onChange, placeholder }) {
   );
 }
 
+function PasswordCard() {
+  const toast = useToast();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.changePassword(current, next);
+      toast.success('Password changed');
+      setCurrent(''); setNext('');
+    } catch (err) { toast.error(err.message); } finally { setSaving(false); }
+  };
+  return (
+    <form onSubmit={save} className="card space-y-5">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-white border-b border-surface-3 pb-3"><Lock className="w-4 h-4 text-brand-400" />Change password</h2>
+      <SecretInput id="currentPw" label="Current password" value={current} onChange={setCurrent} autoComplete="current-password" />
+      <SecretInput id="newPw" label="New password" hint="at least 8 characters" value={next} onChange={setNext} />
+      <button type="submit" disabled={saving || !current || next.length < 8} className="btn-primary text-sm disabled:opacity-50">
+        {saving ? 'Saving…' : 'Change password'}
+      </button>
+    </form>
+  );
+}
+
 export default function Settings() {
+  const trades = useAuth().user.sections.includes('trading');
+  return (
+    <div className="p-3 sm:p-6 space-y-6 max-w-4xl mx-auto">
+      {trades ? <ZerodhaSettings /> : <h1 className="text-xl sm:text-2xl font-bold text-white">Settings</h1>}
+      <PasswordCard />
+    </div>
+  );
+}
+
+function ZerodhaSettings() {
   const toast = useToast();
   const [conn, setConn] = useState(null);
   const [creds, setCreds] = useState(null);
@@ -66,7 +103,7 @@ export default function Settings() {
     .catch(() => toast.error('Could not copy. Select the URL and copy it manually.'));
 
   return (
-    <form onSubmit={save} className="p-3 sm:p-6 space-y-6 max-w-4xl mx-auto">
+    <form onSubmit={save} className="space-y-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-white">Settings</h1>

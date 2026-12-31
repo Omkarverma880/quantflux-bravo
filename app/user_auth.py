@@ -22,6 +22,7 @@ from typing import Optional
 import bcrypt
 from sqlalchemy.orm import Session
 
+from app import access, config
 from app.db import models
 
 logger = logging.getLogger("user_auth")
@@ -59,6 +60,8 @@ def validate_register(username: str, email: str, password: str) -> tuple[str, st
         raise ValueError("Username must be between 3 and 50 characters.")
     if not _EMAIL_RE.match(e) or len(e) > 255:
         raise ValueError("Email looks invalid.")
+    if "@" in u:
+        raise ValueError("Username cannot contain @.")
     if len(password) < 6 or len(password) > 200:
         raise ValueError("Password must be at least 6 characters.")
     return u, e
@@ -84,6 +87,9 @@ def get_by_username_or_email(db: Session, identifier: str) -> Optional[models.Us
 def create_user(db: Session, username: str, email: str, password: str,
                 full_name: str = "") -> models.User:
     u, e = validate_register(username, email, password)
+    if config.ADMIN_USERNAME in (u, e) and db.query(models.User.id).first() is not None:
+        # Otherwise a misspelled ADMIN_USERNAME could be claimed by a stranger.
+        raise ValueError("That username is already taken.")
     if get_by_username(db, u) is not None:
         raise ValueError("That username is already taken.")
     if db.query(models.User).filter(models.User.email == e).first() is not None:
@@ -95,6 +101,7 @@ def create_user(db: Session, username: str, email: str, password: str,
         full_name=(full_name or "").strip() or None,
         display_name=(full_name or u).strip()[:80],
         is_active=True,
+        status=access.PENDING,
         is_onboarded=False,
     )
     db.add(user)
@@ -126,4 +133,7 @@ def public_user(user: models.User) -> dict:
         "is_onboarded": bool(user.is_onboarded),
         "zerodha_user_id": user.zerodha_user_id,
         "zerodha_user_name": user.zerodha_user_name,
+        "status": access.status(user),
+        "is_admin": access.is_admin(user),
+        "sections": access.sections(user),
     }

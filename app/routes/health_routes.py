@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from app import config, outbound_ip, quantflux_client as api
+from app import auth, config, outbound_ip, quantflux_client as api
 
 router = APIRouter()
 
@@ -25,7 +25,7 @@ def get_outbound_ip() -> dict:
     return found
 
 
-@router.get("/upstream/health")
+@router.get("/upstream/health", dependencies=[Depends(auth.require_admin)])
 def upstream_health() -> dict:
     """Did my key work against QuantFlux just now?"""
     try:

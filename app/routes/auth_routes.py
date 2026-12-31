@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
-from app import auth, zerodha_auth
+from app import access, auth, zerodha_auth
 from app.db import get_db
 
 router = APIRouter()
@@ -24,11 +24,15 @@ logger = logging.getLogger("api.auth")
 def login(request: Request, db: Session = Depends(get_db)):
     """302 → Kite consent screen. Requires an app session cookie: without
     it we don't know which user is signing in."""
-    uid = auth.current_user_id(request)
-    if not uid:
+    user = auth.current_user(request, db)
+    if user is None:
         return HTMLResponse(_result_page(
             heading="Not signed in",
             body="Sign in to the app first, then connect Zerodha.", ok=False), status_code=401)
+    if not access.may_trade(user):
+        return HTMLResponse(_result_page(
+            heading="No access", body="Your account cannot connect Zerodha.", ok=False), status_code=403)
+    uid = user.id
     try:
         return RedirectResponse(zerodha_auth.login_url(db, uid), status_code=302)
     except RuntimeError as exc:
@@ -49,13 +53,14 @@ def callback(request: Request, db: Session = Depends(get_db)):
             ok=False,
         ), status_code=400)
 
-    user_id = auth.current_user_id(request)
-    if not user_id:
+    user = auth.current_user(request, db)
+    if user is None or not access.may_trade(user):
         return HTMLResponse(_result_page(
             heading="Login error",
             body="Your app session has ended. Sign in again, then reconnect Zerodha.",
             ok=False,
         ), status_code=400)
+    user_id = user.id
 
     try:
         result = zerodha_auth.complete_login(db, user_id, request_token)

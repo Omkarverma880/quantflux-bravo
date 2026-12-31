@@ -8,6 +8,7 @@ async function request(path, options = {}) {
     window.location.replace('/');
     throw new Error('Session expired');
   }
+  if (res.status === 403) window.dispatchEvent(new Event('access_refused'));
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join('; ') : body.detail;
@@ -25,6 +26,9 @@ const PULSE = '/index-strategy/premium-pulse';
 
 export const api = {
   getMe: () => request('/user/me'),
+  changePassword: (current, next) => post('/user/password', { current, new: next }),
+  getUsers: () => request('/admin/users'),
+  setUserAccess: (id, body) => request(`/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   appLogout: () => request('/user/logout', { method: 'POST' }),
 
   getAuthStatus: () => request('/auth/status').then((s) => ({

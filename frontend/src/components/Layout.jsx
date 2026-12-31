@@ -3,26 +3,13 @@ import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api, openZerodhaLogin } from '../api';
 import { useAuth } from '../AuthContext';
+import { can, navFor } from '../pages';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LogoIcon, LogoFull } from './QuantFluxLogo';
 import ThemePicker from './ThemeRibbon';
 import {
-  LayoutDashboard, Settings, LogIn, LogOut, RefreshCw, Activity, Radio, ChevronLeft,
-  Menu, History, X, Power, ChevronDown,
+  LogIn, LogOut, RefreshCw, Radio, ChevronLeft, Menu, X, Power, ChevronDown,
 } from 'lucide-react';
-
-const NAV = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  {
-    label: 'Index Strategies', icon: Activity,
-    children: [
-      { to: '/index-strategy/oi-lab', label: 'OI Lab (option X-ray)' },
-      { to: '/index-strategy/premium-pulse', label: 'Premium Pulse BTST' },
-    ],
-  },
-  { to: '/history', icon: History, label: 'Trade History' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
-];
 
 /* ─────────────────────────────────────────────────────────────────────── */
 /*  Pro-polish helpers for the sidebar — tooltip + nav styling primitives    */
@@ -104,6 +91,9 @@ export default function Layout() {
   const [openGroups, setOpenGroups] = useState({});
   const location = useLocation();
   const { logout: appLogout, user } = useAuth();
+  const trades = can(user, 'trading');
+  const nav = navFor(user);
+  const accountStart = nav.find((i) => ['Trade History', 'Users', 'Settings'].includes(i.label));
 
   // Close mobile sidebar on route change
   useEffect(() => {
@@ -193,13 +183,13 @@ export default function Layout() {
         {/* Nav Links — pro polish: left accent bar on active, icon chips,
             custom floating tooltips when collapsed, soft section dividers. */}
         <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto qf-sidebar-scroll">
-          {NAV.map((item, idx) => {
+          {nav.map((item, idx) => {
             const Icon = item.icon;
             // insert a subtle section label before the first group (Research)
             // and before the "Portfolio" tail — purely visual, zero data change.
             const sectionBefore =
               item.label === 'Index Strategies' ? 'Research & Strategies' :
-              item.label === 'Trade History' ? 'Account' : null;
+              item === accountStart ? 'Account' : null;
 
             // Nested group (e.g. Research)
             if (item.children) {
@@ -323,7 +313,7 @@ export default function Layout() {
                   </div>
                 </CollapsedTip>
               )}
-              {auth.authenticated ? (
+              {!trades ? null : auth.authenticated ? (
                 <CollapsedTip label={`Zerodha · ${auth.profile?.name || 'Connected'} · ${auth.profile?.user_id || ''} · click to re-login (session expired?)`} enabled>
                   <button onClick={handleLogin} aria-label="Re-login to Zerodha"
                     className="w-full flex items-center justify-center py-1 rounded-lg hover:bg-surface-2 transition-colors">
@@ -363,7 +353,7 @@ export default function Layout() {
               <div className="rounded-xl border border-surface-3 bg-gradient-to-br from-surface-2/70 to-surface-1
                               shadow-[0_2px_8px_rgba(0,0,0,0.25)]">
                 {/* Zerodha broker strip — status chip when connected, CTA when not */}
-                {auth.authenticated ? (
+                {!trades ? null : auth.authenticated ? (
                   <div className="flex items-center gap-2 px-3 py-1.5 rounded-t-xl bg-surface-2/60 border-b border-surface-3">
                     <span className="relative flex items-center justify-center">
                       <span className="w-1.5 h-1.5 rounded-full bg-green-400" />

@@ -81,7 +81,7 @@ def _get_or_create_settings(db: Session, user_id: int) -> models.UserSettings:
 
 
 @router.get("/kite-credentials")
-def read_credentials(user_id: int = Depends(auth.require_user),
+def read_credentials(user_id: int = Depends(auth.require_user), _: None = Depends(auth.needs("trading")),
                      db: Session = Depends(get_db)):
     row = (db.query(models.UserSettings)
              .filter(models.UserSettings.user_id == user_id).first())
@@ -109,7 +109,7 @@ class SaveCredsBody(BaseModel):
 
 @router.put("/kite-credentials")
 def save_credentials(body: SaveCredsBody,
-                     user_id: int = Depends(auth.require_user),
+                     user_id: int = Depends(auth.require_user), _: None = Depends(auth.needs("trading")),
                      db: Session = Depends(get_db)):
     row = _get_or_create_settings(db, user_id)
     # Blank means "unchanged"; removing credentials is what DELETE is for.
@@ -130,7 +130,7 @@ def save_credentials(body: SaveCredsBody,
 
 
 @router.delete("/kite-credentials")
-def clear_credentials(user_id: int = Depends(auth.require_user),
+def clear_credentials(user_id: int = Depends(auth.require_user), _: None = Depends(auth.needs("trading")),
                       db: Session = Depends(get_db)):
     row = (db.query(models.UserSettings)
              .filter(models.UserSettings.user_id == user_id).first())

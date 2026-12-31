@@ -98,12 +98,14 @@ app/
 ├── quantflux_client.py    HTTP client for /api/public/v1/* (httpx, retries,
 │                          pins API_VERSION, 10 s timeout, bearer auth)
 ├── broker.py              order gateway used by the engines
+├── access.py              who may see what: approval, SECTIONS, admin = ADMIN_USERNAME
 ├── account.py             read-only funds / positions / P&L + order-history archive
 ├── zerodha_auth.py        per-user Kite credentials, tokens, OAuth
 ├── routes/
 │   ├── health_routes.py   GET /api/health, /api/outbound-ip (IP to whitelist, no login)
 │   ├── score_routes.py    GET /api/score/latest → proxies to QuantFlux
 │   ├── engines_routes.py  GET /api/engines/status
+│   ├── users_routes.py    /api/admin/users: approve, block, choose sections (admin only)
 │   └── {oi_autotrade,scalper,gap_score_orb}_routes.py   GENERATED copies
 ├── engines/
 │   ├── oi_autotrade/ scalper/ gap_score_orb/ indices.py  GENERATED copies, never hand-edit
@@ -151,6 +153,7 @@ suggesting any code change.
 | Change Account B broker behaviour                    | `app/broker.py`                                |
 | Change what the landing shows                        | `app/static/index.html`                        |
 | Change any signed-in page                            | `frontend/src/`                                |
+| Add a page, or change who can see it                 | `app/access.py`, `app/server.py`, `frontend/src/pages.jsx` |
 | Change engine scheduling                             | `app/engines/runner.py`                        |
 
 ## What NOT to do
@@ -158,6 +161,8 @@ suggesting any code change.
 - Do not create a `research/` folder here that mirrors QuantFlux's — engines
   live in `app/engines/`. QuantFlux's `research/` is reserved for the
   score-computing code; this app has none of that.
+- Do not add a router without `Depends(auth.needs(...))` in `server.py`: people who register see nothing until
+  the admin approves them. `tests/test_access.py` checks every API route.
 - Do not compute scores for the tape. `bias_tape.py` only copies QuantFlux's published minutes.
 - Do not import any QuantFlux module at runtime. Engine code is copied by
   `scripts/sync_engines.py`; live data comes only through the HTTP contract.

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Activity, Bot, Zap } from 'lucide-react';
 import { api } from '../api';
+import { useAuth } from '../AuthContext';
 import AutoTrade from '../components/oilab/AutoTrade';
 import GapScoreORB from '../components/oilab/GapScoreORB';
 import Scalper from '../components/oilab/Scalper';
@@ -113,8 +114,11 @@ function ScoreBias({ index, name, snap }) {
 }
 
 export default function OILab() {
+  const { user } = useAuth();
+  const tabs = user.sections.includes('trading') ? TABS : TABS.slice(0, 1);
   const [index, setIndex] = useState('NIFTY');
-  const [tab, setTab] = useState('bias');
+  const [picked, setTab] = useState('bias');
+  const tab = tabs.some(([id]) => id === picked) ? picked : 'bias';
   const [snaps, setSnaps] = useState({});
   const [errors, setErrors] = useState({});
 
@@ -140,7 +144,7 @@ export default function OILab() {
         ))}
       </div>
       <div className="flex gap-1 border-b border-surface-3 overflow-x-auto overflow-y-hidden" role="tablist">
-        {TABS.map(([id, label, Icon]) => (
+        {tabs.map(([id, label, Icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                   className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 -mb-px ${
                     tab === id ? 'text-brand-400 border-brand-400' : 'text-gray-400 border-transparent hover:text-white'}`}>

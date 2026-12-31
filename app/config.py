@@ -61,6 +61,9 @@ KITE_REDIRECT_URL = _env("KITE_REDIRECT_URL", "http://localhost:8000/api/auth/ca
 
 # ── Auth ───────────────────────────────────────────────────────────────────
 SECRET_KEY = _env("SECRET_KEY", "change-me-in-production")
+# The one user who approves others and decides what they see. Set on the server only,
+# so nobody can become admin from the website.
+ADMIN_USERNAME = _env("ADMIN_USERNAME").lower()
 # Unlocks /settings. Required to edit Kite credentials in the UI. If unset,
 # the settings page refuses to load — the operator must set a PIN on
 # Railway and re-deploy once. Thereafter, PIN entry happens in the browser

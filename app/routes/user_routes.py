@@ -4,7 +4,8 @@ Multi-user account endpoints.
 * POST /api/user/register  — create account, sign the new user in.
 * POST /api/user/login     — username/email + password → session cookie.
 * POST /api/user/logout    — drop the session cookie.
-* GET  /api/user/me        — current user (if signed in).
+* GET  /api/user/me        — current user (if signed in), approved or not.
+* POST /api/user/password  — change your own password.
 
 The session cookie is Starlette's ``SessionMiddleware``, already mounted
 with a 14-hour max-age. We do NOT issue a JWT — this is a browser app;
@@ -19,8 +20,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import auth, user_auth
-from app.db import get_db
+from app import access, auth, user_auth
+from app.db import get_db, models
 from app.engines.runner import ensure_settings
 
 router = APIRouter()
@@ -65,6 +66,8 @@ def login(body: LoginBody, request: Request, db: Session = Depends(get_db)):
         # Deliberately vague so the response never tells an attacker which
         # half was wrong.
         return JSONResponse({"error": "Wrong username or password."}, status_code=401)
+    if access.status(user) == access.BLOCKED:
+        return JSONResponse({"error": "Your access has been turned off."}, status_code=403)
     auth.login_session(request, user.id)
     return {"ok": True, "user": user_auth.public_user(user)}
 
@@ -77,12 +80,21 @@ def logout(request: Request):
 
 @router.get("/me")
 def me(request: Request, db: Session = Depends(get_db)):
-    uid = auth.current_user_id(request)
-    if not uid:
-        return {"signed_in": False, "user": None}
-    user = user_auth.get_by_id(db, uid)
-    if not user:
-        # Stale cookie — clear it.
-        auth.logout_session(request)
+    user = auth.current_user(request, db)
+    if user is None:
         return {"signed_in": False, "user": None}
     return {"signed_in": True, "user": user_auth.public_user(user)}
+
+
+class PasswordBody(BaseModel):
+    current: str = Field(..., max_length=200)
+    new: str = Field(..., min_length=8, max_length=200)
+
+
+@router.post("/password")
+def change_password(body: PasswordBody, user: models.User = Depends(auth.signed_in), db: Session = Depends(get_db)):
+    if not user_auth.verify_password(body.current, user.password_hash):
+        raise HTTPException(status_code=400, detail="Your current password is wrong.")
+    user.password_hash = user_auth.hash_password(body.new)
+    db.commit()
+    return {"ok": True}

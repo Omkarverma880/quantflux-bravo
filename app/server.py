@@ -11,15 +11,15 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import account, config, outbound_ip
+from app import access, account, auth, config, outbound_ip
 from app import quantflux_client as api
-from app.db import init_db
+from app.db import get_db_session, init_db
 from app.engines import runner
 from app.routes.account_routes import router as account_router
 from app.routes.admin_routes import router as admin_router
@@ -32,6 +32,7 @@ from app.routes.premium_pulse_routes import router as pulse_router
 from app.routes.scalper_routes import router as scalper_router
 from app.routes.score_routes import router as score_router
 from app.routes.user_routes import router as user_router
+from app.routes.users_routes import router as users_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,6 +59,11 @@ async def lifespan(_: FastAPI):
     init_db()
     logger.info("[LIFESPAN] Database tables verified / created.")
     runner.ensure_all_settings()
+    db = get_db_session()
+    try:
+        access.check_on_boot(db)
+    finally:
+        db.close()
     try:
         _log_outbound_ip()
     except Exception as exc:
@@ -109,17 +115,20 @@ app.add_middleware(
     max_age=60 * 60 * 14,  # 14 h — covers one trading day + a bit of slack
 )
 
+TRADING, SCORE = [Depends(auth.needs("trading"))], [Depends(auth.needs("score"))]
+
 app.include_router(health_router, prefix="/api", tags=["Health"])
 app.include_router(user_router, prefix="/api/user", tags=["User"])
 app.include_router(auth_router, prefix="/api/auth", tags=["Auth"])
-app.include_router(account_router, prefix="/api/account", tags=["Account"])
+app.include_router(account_router, prefix="/api/account", tags=["Account"], dependencies=TRADING)
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
-app.include_router(score_router, prefix="/api/score", tags=["Score"])
-app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
-app.include_router(auto_trade_router, prefix="/api/index-strategy/oi-lab/autotrade", tags=["Auto Trade"])
-app.include_router(scalper_router, prefix="/api/index-strategy/oi-lab/scalper", tags=["Scalper"])
-app.include_router(orb_router, prefix="/api/index-strategy/gap-score-orb", tags=["ORB"])
-app.include_router(pulse_router, prefix="/api/index-strategy/premium-pulse", tags=["Premium Pulse"])
+app.include_router(users_router, prefix="/api/admin/users", tags=["Users"])
+app.include_router(score_router, prefix="/api/score", tags=["Score"], dependencies=SCORE)
+app.include_router(engines_router, prefix="/api/engines", tags=["Engines"], dependencies=TRADING)
+app.include_router(auto_trade_router, prefix="/api/index-strategy/oi-lab/autotrade", tags=["Auto Trade"], dependencies=TRADING)
+app.include_router(scalper_router, prefix="/api/index-strategy/oi-lab/scalper", tags=["Scalper"], dependencies=TRADING)
+app.include_router(orb_router, prefix="/api/index-strategy/gap-score-orb", tags=["ORB"], dependencies=TRADING)
+app.include_router(pulse_router, prefix="/api/index-strategy/premium-pulse", tags=["Premium Pulse"], dependencies=TRADING)
 
 
 # ── pages ───────────────────────────────────────────────────────────────────
@@ -146,6 +155,7 @@ def old_oi_page() -> RedirectResponse:
 @app.get("/index-strategy/premium-pulse")
 @app.get("/history")
 @app.get("/settings")
+@app.get("/users")
 def react_app():
     index = FRONTEND_DIST / "index.html"
     if not index.exists():

@@ -50,6 +50,10 @@ class User(Base):
     zerodha_user_id = Column(String(32))
     zerodha_user_name = Column(String(120))
     is_active = Column(Boolean, nullable=False, default=True)
+    # Access, decided by the admin (app/access.py). No status means pending.
+    status = Column(String(10))
+    access = Column(JSONB)
+    last_seen_at = Column(DateTime)
     created_at = Column(DateTime, nullable=False, default=_utcnow)
     updated_at = Column(DateTime, nullable=False, default=_utcnow, onupdate=_utcnow)
 

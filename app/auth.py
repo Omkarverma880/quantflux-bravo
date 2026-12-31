@@ -21,9 +21,16 @@ It is NOT a trust boundary.
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from fastapi import HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app import access
+from app.db import get_db, models
+
+SEEN_EVERY = timedelta(minutes=5)
 
 # Fallback user id used only by boot-time broker reconnect, when there
 # is no browser session to key off. Do not use for authorization.
@@ -61,16 +68,49 @@ def current_user_id(request: Request) -> Optional[int]:
     return int(uid)
 
 
-def require_user(request: Request) -> int:
-    """FastAPI dep. Use with ``user_id: int = Depends(require_user)``.
-    Returns the signed-in user's DB id, or 401."""
+def current_user(request: Request, db: Session) -> Optional[models.User]:
+    """The signed-in user, read fresh each time so that blocking works on the next click."""
     uid = current_user_id(request)
-    if not uid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="not signed in",
-        )
-    return uid
+    user = db.query(models.User).filter(models.User.id == uid).first() if uid else None
+    if user is None or not user.is_active or access.status(user) == access.BLOCKED:
+        logout_session(request)
+        return None
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if user.last_seen_at is None or now - user.last_seen_at > SEEN_EVERY:
+        user.last_seen_at = now
+        db.commit()
+    return user
+
+
+def signed_in(request: Request, db: Session = Depends(get_db)) -> models.User:
+    user = current_user(request, db)
+    if user is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not signed in")
+    return user
+
+
+def require_user(user: models.User = Depends(signed_in)) -> int:
+    """FastAPI dep. Use with ``user_id: int = Depends(require_user)``.
+    Returns the id of a signed-in, approved user."""
+    if access.status(user) != access.APPROVED:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Your account is waiting for approval.")
+    return user.id
+
+
+def needs(section: str):
+    """Router dep: only users who were given this section."""
+    assert section in access.SECTIONS
+
+    def check(user: models.User = Depends(signed_in)) -> None:
+        if section not in access.sections(user):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this.")
+    return check
+
+
+def require_admin(user: models.User = Depends(signed_in)) -> models.User:
+    if not access.is_admin(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin only.")
+    return user
 
 
 # Legacy alias — older routes imported this name. Keep it working so the

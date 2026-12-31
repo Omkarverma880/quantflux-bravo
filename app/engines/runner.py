@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import date
 
+from app import access
 from app.broker import get_user_broker
 from app.db import get_db_session, models
 from app.engines import bias_tape
@@ -56,6 +57,11 @@ def _each_connected_user(run) -> None:
         S = models.ZerodhaSession
         users = [uid for (uid,) in db.query(S.user_id).filter(S.login_date == date.today())]
         for uid in users:
+            # Without trading access only positions that are already open are managed; access.py
+            # has paused the engines, so nothing new is bought.
+            user = db.get(models.User, uid)
+            if not access.may_trade(user) and not any(access.open_positions(db, uid).values()):
+                continue
             try:
                 broker = get_user_broker(db, uid)
             except Exception as exc:

@@ -9,6 +9,7 @@ from kiteconnect import exceptions as K
 
 from app import config
 from app.broker import Broker
+from app.db import models
 from app.db.models import OrderHistory
 from app.engines import indices as IX
 from app.engines.oi_autotrade import contracts as CT
@@ -780,8 +781,10 @@ def test_routes_guard_live_mode(db, w, monkeypatch):
     from app import auth
     from app.db import get_db
     from app.server import app
-    app.dependency_overrides.update({auth.require_user: lambda: 1, get_db: lambda: db})
+    app.dependency_overrides.update({auth.signed_in: lambda: db.get(models.User, 1), get_db: lambda: db})
     try:
+        db.get(models.User, 1).status, db.get(models.User, 1).access = "approved", ["trading"]
+        db.commit()
         http, base = TestClient(app), "/api/index-strategy/premium-pulse"
         assert http.post(f"{base}/config", json={"updates": {"indices": {"NIFTY": {"mode": "live"}}}}).status_code == 422
         assert http.post(f"{base}/config", json={"updates": {"stop_pct": 0}}).status_code == 422

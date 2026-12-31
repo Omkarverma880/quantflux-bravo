@@ -95,6 +95,9 @@ def _ensure_users_columns() -> None:
         "password_hash": "VARCHAR(255)",
         "full_name": "VARCHAR(100)",
         "is_onboarded": "BOOLEAN DEFAULT FALSE",
+        "status": "VARCHAR(10)",
+        "access": "JSON" if _is_sqlite else "JSONB",
+        "last_seen_at": "TIMESTAMP",
     }
     missing = {k: v for k, v in new_cols.items() if k not in existing}
     if not missing:
