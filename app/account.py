@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app import config, zerodha_auth
 from app.db import get_db_session, models
 from app.engines.oi_autotrade.engine import order_tags
+from app.engines.premium_pulse.view import order_tags as pulse_order_tags
 
 logger = logging.getLogger("account")
 
@@ -168,7 +169,7 @@ def history(db: Session, user_id: int) -> list[dict]:
     rows = (db.query(H).filter(H.user_id == user_id)
               .order_by(H.order_date.desc(), H.order_time.asc(), H.id.asc()).all())
     # Sells fired by a GTT reach Zerodha without a tag; the engine knows which are its own.
-    tags = order_tags(db, user_id)
+    tags = {**order_tags(db, user_id), **pulse_order_tags(db, user_id)}
     today = date.today()
     days: dict[str, list] = {}
     for r in rows:

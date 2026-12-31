@@ -100,6 +100,13 @@ def world(db, monkeypatch):
 
     w = World()
     monkeypatch.setattr(IX, "now_ist", lambda: w.now)
+
+    class Clock(datetime):
+        """The Scalper stamps trades with utcnow(); keep that on the fake day too."""
+        @classmethod
+        def utcnow(cls):
+            return w.now - timedelta(hours=5, minutes=30)
+    monkeypatch.setattr(scalper, "datetime", Clock)
     for memory in (contracts._cache, live_exits._attempts, live_exits._waiting_since, live_exits.problems):
         memory.clear()
     return w

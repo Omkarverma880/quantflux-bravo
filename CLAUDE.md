@@ -80,6 +80,8 @@ Zerodha (Account A)                Zerodha (Account B)
     BOTH env flags on the server AND an explicit per-stock live toggle.
   - Paper mode never calls the broker's order endpoints — not even for
     "pre-flight" checks.
+- **Take nothing from QuantFlux unless the user specifically says so** (2026-12-31): no
+  `sync_engines.py` run, no copying. Until then `test_engine_parity.py` fails, as QuantFlux has moved on.
 - **Never commit without being asked.** The user runs `git commit` themselves.
 - **Don't invent features.** The engines ported here must match QuantFlux's
   equivalent engines in semantics — the reference files live at
@@ -99,12 +101,13 @@ app/
 ├── account.py             read-only funds / positions / P&L + order-history archive
 ├── zerodha_auth.py        per-user Kite credentials, tokens, OAuth
 ├── routes/
-│   ├── health_routes.py   GET /api/health
+│   ├── health_routes.py   GET /api/health, /api/outbound-ip (IP to whitelist, no login)
 │   ├── score_routes.py    GET /api/score/latest → proxies to QuantFlux
 │   ├── engines_routes.py  GET /api/engines/status
 │   └── {oi_autotrade,scalper,gap_score_orb}_routes.py   GENERATED copies
 ├── engines/
 │   ├── oi_autotrade/ scalper/ gap_score_orb/ indices.py  GENERATED copies, never hand-edit
+│   ├── premium_pulse/     bravo's OWN strategy (BTST on premium, no score); not in QuantFlux's sync
 │   ├── runner.py          schedules the engines and the tape, 09:15-15:30
 │   ├── bias_tape.py       copies QuantFlux's minute scores into Postgres B
 │   ├── live_exits.py      sells a live position and confirms it
@@ -159,6 +162,8 @@ suggesting any code change.
 - Do not import any QuantFlux module at runtime. Engine code is copied by
   `scripts/sync_engines.py`; live data comes only through the HTTP contract.
 - Do not add a kill switch, risk fence or daily trade cap (user's decision, 2026-12-30).
+  Exception: Premium Pulse has its own "Stop new entries" switch, which the user asked for (2026-12-31).
+- Premium Pulse is written and changed here. Every live exit must go through `_work_exit` in its engine.
 - ~~Do not add any dashboard that duplicates QuantFlux's Dashboard~~ —
   superseded 2026-12-30: the operator asked for a QuantFlux-shaped dashboard
   in bravo, served at `/dashboard`. It shows Zerodha session, engine chips,

@@ -17,6 +17,7 @@ const NAV = [
     label: 'Index Strategies', icon: Activity,
     children: [
       { to: '/index-strategy/oi-lab', label: 'OI Lab (option X-ray)' },
+      { to: '/index-strategy/premium-pulse', label: 'Premium Pulse BTST' },
     ],
   },
   { to: '/history', icon: History, label: 'Trade History' },

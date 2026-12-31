@@ -70,6 +70,7 @@ def init_db() -> None:
     # Keep the import local so test suites that stub out the DB can skip it.
     from app.db import models  # noqa: F401
     from app.engines.gap_score_orb import models as _orb  # noqa: F401
+    from app.engines.premium_pulse import models as _pulse  # noqa: F401
     from app.engines.scalper import models as _scalper  # noqa: F401
     Base.metadata.create_all(bind=engine)
     _ensure_users_columns()

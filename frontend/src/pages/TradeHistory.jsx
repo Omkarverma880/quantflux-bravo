@@ -50,6 +50,8 @@ const getStrategyLabel = (tag) => {
   if (/^SCALPX?\d/.test(t)) return 'Scalper';
   // OI Lab → Gap + Score + ORB: GSO-* = entry, GSX-* = exit
   if (/^GS[OX]-/.test(t)) return 'Gap+Score+ORB';
+  // Premium Pulse: PPB = its buy, PPX = its own sell, PPG = a sell its GTT sent
+  if (/^PP[BXG]\d/.test(t)) return 'Premium Pulse';
   if (t.startsWith('MANUAL')) return 'Manual';
   return 'Manual';
 };
@@ -71,6 +73,7 @@ const strategyBadge = (label) => {
     case 'OI Auto Trade': return 'bg-sky-600/20 text-sky-300 border border-sky-500/30';
     case 'Scalper':    return 'bg-fuchsia-600/20 text-fuchsia-300 border border-fuchsia-500/30';
     case 'Gap+Score+ORB': return 'bg-lime-600/20 text-lime-300 border border-lime-500/30';
+    case 'Premium Pulse': return 'bg-teal-600/20 text-teal-300 border border-teal-500/30';
     default:           return 'bg-gray-600/20 text-gray-400 border border-gray-500/30';
   }
 };

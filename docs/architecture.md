@@ -70,7 +70,7 @@ Two loops in `app/engines/runner.py`, Mon-Fri 09:15-15:30:
 | Health check                 | `/api/health`                                    |
 | Env vars (required)          | see `.env.example`                               |
 
-After the first deploy, find the outbound IP in the deploy logs:
+After the first deploy, open `/api/outbound-ip`, or find the outbound IP in the deploy logs:
 
 ```
 [LIFESPAN] ===== OUTBOUND IP: 203.0.113.42  (whitelist in Account B's Zerodha) =====

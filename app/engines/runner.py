@@ -1,4 +1,5 @@
-"""Schedules the three OI Lab engines, in QuantFlux's order and hours (Mon-Fri 09:15-15:30)."""
+"""Schedules the engines, Mon-Fri 09:15-15:30: the three OI Lab ones in QuantFlux's order, and
+Premium Pulse in a loop of its own so that neither can delay the other."""
 from __future__ import annotations
 
 import asyncio
@@ -12,6 +13,7 @@ from app.engines import indices as IX
 from app.engines.gap_score_orb.engine import ENGINE as ORB
 from app.engines.oi_autotrade import config as AUTO_CFG
 from app.engines.oi_autotrade.engine import ENGINE as AUTO
+from app.engines.premium_pulse.engine import ENGINE as PULSE
 from app.engines.scalper.engine import ENGINE as SCALPER
 
 logger = logging.getLogger("engines")
@@ -48,7 +50,7 @@ def ensure_all_settings() -> None:
         db.close()
 
 
-def run_engines_once() -> None:
+def _each_connected_user(run) -> None:
     db = get_db_session()
     try:
         S = models.ZerodhaSession
@@ -59,14 +61,30 @@ def run_engines_once() -> None:
             except Exception as exc:
                 logger.warning("user %s skipped: %s", uid, exc)
                 continue
-            for name, run in ENGINES:
-                try:
-                    run(db, uid, broker)
-                except Exception:
-                    db.rollback()
-                    logger.exception("%s failed for user %s", name, uid)
+            run(db, uid, broker)
     finally:
         db.close()
+
+
+def run_engines_once() -> None:
+    def run(db, uid, broker):
+        for name, check in ENGINES:
+            try:
+                check(db, uid, broker)
+            except Exception:
+                db.rollback()
+                logger.exception("%s failed for user %s", name, uid)
+    _each_connected_user(run)
+
+
+def run_premium_pulse_once() -> None:
+    def run(db, uid, broker):
+        try:
+            PULSE.check(db, uid, broker)
+        except Exception:
+            db.rollback()
+            logger.exception("Premium Pulse failed for user %s", uid)
+    _each_connected_user(run)
 
 
 def sync_tape_once() -> None:
@@ -82,13 +100,15 @@ def in_session() -> bool:
     return now.weekday() < 5 and IX.SESSION_OPEN_MIN <= now.hour * 60 + now.minute <= IX.SESSION_CLOSE_MIN
 
 
-async def loop(step, every_s: float) -> None:
+async def loop(step, every_s: float, idle=None) -> None:
     """The tape and the engines each get their own loop, so a slow QuantFlux
     response can never delay an exit."""
     executor = asyncio.get_running_loop()
     while True:
         await asyncio.sleep(every_s)
         if not in_session():
+            if idle:
+                idle()
             continue
         try:
             await executor.run_in_executor(None, step)

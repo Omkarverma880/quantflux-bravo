@@ -85,12 +85,13 @@ function Positions({ rows }) {
 export default function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [engines, setEngines] = useState(null);
+  const [alerts, setAlerts] = useState([]);
   const [history, setHistory] = useState([]);
   const [error, setError] = useState(null);
 
   const loadSummary = useCallback(() => Promise.all([
     api.getSummary().then((s) => { setSummary(s); setError(null); }).catch((e) => setError(e.message)),
-    api.getEngines().then((r) => setEngines(r.engines)).catch(() => {}),
+    api.getEngines().then((r) => { setEngines(r.engines); setAlerts(r.alerts || []); }).catch(() => {}),
   ]), []);
   const loadHistory = useCallback(() => api.getTradeHistory().then(setHistory).catch((e) => setError(e.message)), []);
 
@@ -153,6 +154,11 @@ export default function Dashboard() {
           </button>
         </div>
       )}
+      {alerts.map((a) => (
+        <div key={a} role="alert" className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />{a}
+        </div>
+      ))}
       {(error || s.warnings?.length > 0) && (
         <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
           Some data could not be loaded: {[error, ...(s.warnings || [])].filter(Boolean).join(' · ')}

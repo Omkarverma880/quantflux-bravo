@@ -21,6 +21,7 @@ const post = (path, body = {}) => request(path, { method: 'POST', body: JSON.str
 const AUTO = '/index-strategy/oi-lab/autotrade';
 const SCALPER = '/index-strategy/oi-lab/scalper';
 const ORB = '/index-strategy/gap-score-orb';
+const PULSE = '/index-strategy/premium-pulse';
 
 export const api = {
   getMe: () => request('/user/me'),
@@ -62,6 +63,15 @@ export const api = {
     if (!res.ok) throw new Error(`Download failed (${res.status})`);
     return res.blob();
   },
+
+  pulseDesk: () => request(`${PULSE}/desk`),
+  pulseHistory: () => request(`${PULSE}/history`),
+  pulseLog: (tradeId) => request(`${PULSE}/log${tradeId ? `?trade_id=${tradeId}` : ''}`),
+  pulseConfig: (updates) => post(`${PULSE}/config`, { updates }),
+  pulseMode: (index, mode, confirm = '') => post(`${PULSE}/mode`, { index, mode, confirm }),
+  pulseEntries: (stopped) => post(`${PULSE}/entries`, { stopped }),
+  pulseExit: (id) => post(`${PULSE}/exit`, id ? { trade_id: id } : { all: true }),
+  pulseAck: (id) => post(`${PULSE}/trades/${id}/ack`),
 
   gsoDesk: () => request(`${ORB}/desk`),
   gsoConfigSave: (updates) => post(`${ORB}/config`, { updates }),

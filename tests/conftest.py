@@ -12,6 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, models
 from app.engines.gap_score_orb import models as _orb  # noqa: F401
+from app.engines.premium_pulse import models as _pulse  # noqa: F401
 from app.engines.scalper import models as _scalper  # noqa: F401
 
 

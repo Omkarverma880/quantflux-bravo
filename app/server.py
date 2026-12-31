@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import urllib.request
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import account, config
+from app import account, config, outbound_ip
 from app import quantflux_client as api
 from app.db import init_db
 from app.engines import runner
@@ -29,6 +28,7 @@ from app.routes.engines_routes import router as engines_router
 from app.routes.gap_score_orb_routes import router as orb_router
 from app.routes.health_routes import router as health_router
 from app.routes.oi_autotrade_routes import router as auto_trade_router
+from app.routes.premium_pulse_routes import router as pulse_router
 from app.routes.scalper_routes import router as scalper_router
 from app.routes.score_routes import router as score_router
 from app.routes.user_routes import router as user_router
@@ -41,18 +41,12 @@ logger = logging.getLogger("server")
 
 
 def _log_outbound_ip() -> None:
-    """Print this deployment's outbound IP so the user can whitelist it for
-    Account B's Zerodha API key."""
-    for svc in ("https://api.ipify.org", "https://ifconfig.me/ip", "https://checkip.amazonaws.com"):
-        try:
-            with urllib.request.urlopen(svc, timeout=4) as r:
-                ip = r.read().decode().strip()
-                if ip:
-                    logger.info("===== OUTBOUND IP: %s  (whitelist in Account B's Zerodha) =====", ip)
-                    return
-        except Exception:
-            continue
-    logger.warning("could not resolve outbound IP")
+    found = outbound_ip.lookup()
+    if found:
+        logger.info("===== OUTBOUND IP: %s  (whitelist in Account B's Zerodha; also at /api/outbound-ip) =====",
+                    ", ".join(found["outbound_ips"]))
+    else:
+        logger.warning("could not resolve outbound IP")
 
 
 @asynccontextmanager
@@ -76,6 +70,7 @@ async def lifespan(_: FastAPI):
     tasks = [asyncio.create_task(c) for c in (
         runner.loop(runner.sync_tape_once, 10),
         runner.loop(runner.run_engines_once, 1),
+        runner.loop(runner.run_premium_pulse_once, 1, idle=runner.PULSE.close_feeds),
         account.capture_loop(),
     )]
     logger.info("ready")
@@ -124,6 +119,7 @@ app.include_router(engines_router, prefix="/api/engines", tags=["Engines"])
 app.include_router(auto_trade_router, prefix="/api/index-strategy/oi-lab/autotrade", tags=["Auto Trade"])
 app.include_router(scalper_router, prefix="/api/index-strategy/oi-lab/scalper", tags=["Scalper"])
 app.include_router(orb_router, prefix="/api/index-strategy/gap-score-orb", tags=["ORB"])
+app.include_router(pulse_router, prefix="/api/index-strategy/premium-pulse", tags=["Premium Pulse"])
 
 
 # ── pages ───────────────────────────────────────────────────────────────────
@@ -147,6 +143,7 @@ def old_oi_page() -> RedirectResponse:
 
 @app.get("/dashboard")
 @app.get("/index-strategy/oi-lab")
+@app.get("/index-strategy/premium-pulse")
 @app.get("/history")
 @app.get("/settings")
 def react_app():

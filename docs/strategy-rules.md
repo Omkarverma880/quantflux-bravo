@@ -50,3 +50,26 @@ the original behaviour (2026-12-30). Entry rules and exit levels are unchanged.
 
 ORB with product = future buys the future on a bearish signal. The operator trades
 options only (bearish buys a put), so this is left as it is: do not use that setting.
+
+## Premium Pulse BTST (bravo only)
+
+Written here, in `app/engines/premium_pulse/`; it uses no QuantFlux score. All numbers below are
+defaults that can be changed on the desk (`/index-strategy/premium-pulse`), for NIFTY and SENSEX.
+
+| Step | Rule |
+|---|---|
+| Expiry | Nearest listed expiry on or after the next trading day, so never one that expires today |
+| 09:20 | Lock one call and one put with a premium of 55 to 75, closest to 62.50. No match: that side is skipped. Zerodha connected later than 09:22: no selection that day |
+| Buy | When the premium is at or above 09:20 premium x 1.5, until 15:15. One call and one put per index per day |
+| Stop | 50% below the average fill, as a GTT. The percentage can change (5 to 90); the stop cannot be switched off |
+| Target | Off by default. On: stop and target in one OCO GTT |
+| Exit | 09:25 on the next trading day. With the target on it can instead hold until target, stop or 15:15 on expiry day |
+
+- **No GTT possible:** five attempts over about 20 s while the engine watches the stop itself, then the position is sold.
+- **Gap below the stop:** the GTT's limit order is cancelled once the premium is under its limit, the cancel is
+  confirmed, and the rest is sold at 5% through the price. The loss can be far more than 50%.
+- **Mode, stop, target and exit time are fixed at entry.** Changing settings never touches an open position.
+- **Paper** uses live prices with slippage and estimated charges, and replays minute candles for any time the desk was offline.
+- **Holidays** are in `calendar.py`, from NSE's circular. Add each new year there.
+- **Tags:** `PPB` buy, `PPX` sell, `PPG` a sell sent by a GTT (label only, Zerodha gives those no tag).
+- **Tables:** `premium_pulse_selection`, `_trade`, `_order`, `_gtt`, `_log`, created at startup like all others.

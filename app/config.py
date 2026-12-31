@@ -8,6 +8,7 @@ of silently at the first request.
 from __future__ import annotations
 
 import os
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -69,6 +70,9 @@ ADMIN_PIN = _env("ADMIN_PIN")
 # ── Trading gates — both must be true to send a live order ────────────────
 PAPER_TRADE = _bool("PAPER_TRADE", True)
 TRADING_ENABLED = _bool("TRADING_ENABLED", False)
+
+# Market closures the built-in calendar does not know yet: "2027-08-16,2028-01-26"
+MARKET_HOLIDAYS_EXTRA = {date.fromisoformat(d.strip()) for d in _env("MARKET_HOLIDAYS_EXTRA").split(",") if d.strip()}
 
 # ── Server ─────────────────────────────────────────────────────────────────
 PORT = int(_env("PORT", "8000"))

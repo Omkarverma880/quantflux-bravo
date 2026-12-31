@@ -127,6 +127,19 @@ class Broker:
                      "product": product, "price": float(price if price is not None else trigger_price)}])
         return str(res["trigger_id"])
 
+    def place_oco_gtt(self, *, tradingsymbol: str, exchange: str, stop: tuple[float, float],
+                      target: tuple[float, float], last_price: float, quantity: int) -> str:
+        """Stop and target in one GTT: when one fires Zerodha drops the other.
+        Each leg is (trigger, limit price)."""
+        if config.PAPER_TRADE or not config.TRADING_ENABLED:
+            raise RuntimeError("live orders are off (PAPER_TRADE / TRADING_ENABLED)")
+        res = self.kite.place_gtt(
+            trigger_type=self.kite.GTT_TYPE_OCO, tradingsymbol=tradingsymbol, exchange=exchange,
+            trigger_values=[float(stop[0]), float(target[0])], last_price=float(last_price),
+            orders=[{"transaction_type": "SELL", "quantity": int(quantity), "order_type": "LIMIT",
+                     "product": "NRML", "price": float(leg[1])} for leg in (stop, target)])
+        return str(res["trigger_id"])
+
     def get_gtts(self) -> list[dict]:
         return self.kite.get_gtts() or []
 
